@@ -26,6 +26,12 @@ public sealed partial class BrowserContext
     /// <summary>Raised when a page or worker of the context opens a WebSocket.</summary>
     public event Action<WebSocket>? WebSocket;
 
+    /// <summary>
+    /// Raised when a route handler of the context or of one of its pages throws. A request the handler had not
+    /// resolved is aborted, which the page sees as a network error; this is where the reason shows up.
+    /// </summary>
+    public event Action<RouteFailure>? RouteHandlerFailed;
+
     /// <summary>Makes HTTP requests from .NET that share this context's cookies.</summary>
     public ApiRequestContext ApiRequest => LazyInitializer.EnsureInitialized(ref _apiRequest, CreateApiRequest);
 
@@ -206,15 +212,25 @@ public sealed partial class BrowserContext
         return Task.Run(() => Run(0, new RouteContinueOptions()));
     }
 
-    private static async Task Invoke(Func<Route, Task> handler, Route route)
+    private async Task Invoke(Func<Route, Task> handler, Route route)
     {
         try
         {
             await handler(route).ConfigureAwait(false);
         }
-        catch (Exception) when (!route.IsHandled)
+        catch (Exception ex)
         {
-            await route.AbortAsync().ConfigureAwait(false);
+            // A target that closed under the handler is not the handler's mistake.
+            if (ex is not TargetClosedException)
+            {
+                var failure = new RouteFailure(route.Request, ex);
+                Events.Post(() => EventWaiter.Raise(RouteHandlerFailed, failure));
+            }
+
+            if (!route.IsHandled)
+            {
+                await route.AbortAsync().ConfigureAwait(false);
+            }
         }
     }
 

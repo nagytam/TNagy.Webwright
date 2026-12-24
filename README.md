@@ -53,6 +53,15 @@ dotnet run --project samples/TNagy.Webwright.Samples -- forms --headed
 | `mobile` | Device emulation, touch, color scheme, geolocation |
 | `debugging` | Console messages, page errors, tracing |
 
+## When something fails inside a callback
+
+A route handler that throws aborts its request, so the page only sees a network error. Subscribe to the context's
+`RouteHandlerFailed` to get the exception; `ContextTest` of the MSTest helpers writes it to the test output.
+
+```csharp
+context.RouteHandlerFailed += failure => Console.WriteLine($"{failure.Request.Url}: {failure.Exception}");
+```
+
 ## Waiting and timeouts
 
 - Actions wait for their element to be ready, and assertions retry, until a timeout: 30 s for actions and

@@ -22,6 +22,10 @@ public abstract class ContextTest : BrowserTest
     public async Task InitializeContextAsync()
     {
         Context = await Browser.NewContextAsync(ContextOptions).ConfigureAwait(false);
+
+        // Otherwise the test only sees a failed request.
+        Context.RouteHandlerFailed += failure =>
+            TestContext.WriteLine($"The route handler for {failure.Request.Url} failed: {failure.Exception}");
         if (TraceOnFailure)
         {
             await Context.Tracing.StartAsync(new ContextTracingOptions { Title = TestContext.TestName }).ConfigureAwait(false);

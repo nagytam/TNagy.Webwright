@@ -95,6 +95,8 @@ public static class Examples
         });
         // The most recently added route wins, so this one answers the API before the site's catch-all.
         await context.RouteAsync("**/api/fruit", route => route.FulfillAsync(new RouteFulfillOptions { Json = new[] { "apple", "banana" } }));
+        // A handler that throws only shows as a failed request unless someone listens.
+        context.RouteHandlerFailed += failure => Console.WriteLine($"  handler failed: {failure.Exception.Message}");
         var page = await context.NewPageAsync();
         await page.GotoAsync($"{Site}/");
 

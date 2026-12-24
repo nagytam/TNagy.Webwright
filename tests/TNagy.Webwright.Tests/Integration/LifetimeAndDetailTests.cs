@@ -185,4 +185,38 @@ public class LifetimeAndDetailTests : BrowserTestBase
             unwritable.Delete();
         }
     }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task RouteHandlerException_IsReported(bool pageRoute)
+    {
+        var reported = new TaskCompletionSource<RouteFailure>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Context.RouteHandlerFailed += failure => reported.TrySetResult(failure);
+        Func<Route, Task> broken = _ => throw new InvalidOperationException("boom");
+        await (pageRoute ? Page.RouteAsync("**/broken", broken) : Context.RouteAsync("**/broken", broken));
+
+        await Assert.ThrowsAsync<WebwrightException>(() => Page.GotoAsync(Server.Url("/broken")));
+
+        var failure = await reported.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.AreEqual("boom", failure.Exception.Message);
+        StringAssert.EndsWith(failure.Request.Url, "/broken");
+    }
+
+    [TestMethod]
+    public async Task RouteHandlerException_AfterTheRequestIsResolved_IsStillReported()
+    {
+        var reported = new TaskCompletionSource<RouteFailure>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Context.RouteHandlerFailed += failure => reported.TrySetResult(failure);
+        await Context.RouteAsync("**/late", async route =>
+        {
+            await route.FulfillAsync(new RouteFulfillOptions { Body = "served" });
+            throw new InvalidOperationException("after");
+        });
+
+        var response = await Page.GotoAsync(Server.Url("/late"));
+
+        Assert.AreEqual("served", await response!.TextAsync());
+        Assert.AreEqual("after", (await reported.Task.WaitAsync(TimeSpan.FromSeconds(10))).Exception.Message);
+    }
 }

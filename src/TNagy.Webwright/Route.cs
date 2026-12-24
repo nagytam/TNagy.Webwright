@@ -53,6 +53,9 @@ public sealed class RouteContinueOptions
     public byte[]? PostDataBytes { get; set; }
 }
 
+/// <summary>An exception a route handler threw. See <see cref="BrowserContext.RouteHandlerFailed"/>.</summary>
+public sealed record RouteFailure(Request Request, Exception Exception);
+
 /// <summary>An intercepted request. A handler resolves it by fulfilling, continuing, aborting or falling back.</summary>
 public sealed class Route
 {

@@ -111,13 +111,22 @@ public sealed partial class AccessibilityInspector
             {
                 var resolved = await _page.Session.SendAsync(
                     "DOM.resolveNode", new { backendNodeId = backendNodeId.GetInt32() }, cancellationToken).ConfigureAwait(false);
-                var result = await _page.CallFunctionAsync(
-                    resolved.GetProperty("object").GetProperty("objectId").GetString()!,
-                    "function(){ " + ElementDescriber.SelectorOf + " return this.getRootNode({composed:true}) === document ? selectorOf(this) : null; }",
-                    [],
-                    returnByValue: true,
-                    cancellationToken).ConfigureAwait(false);
-                selector = Json.ValueOf<string>(result);
+                var objectId = resolved.GetProperty("object").GetProperty("objectId").GetString()!;
+                try
+                {
+                    var result = await _page.CallFunctionAsync(
+                        objectId,
+                        "function(){ " + ElementDescriber.SelectorOf + " return this.getRootNode({composed:true}) === document ? selectorOf(this) : null; }",
+                        [],
+                        returnByValue: true,
+                        cancellationToken).ConfigureAwait(false);
+                    selector = Json.ValueOf<string>(result);
+                }
+                finally
+                {
+                    // Held references would keep removed elements in memory.
+                    await Script.ReleaseAsync(_page.Session, objectId).ConfigureAwait(false);
+                }
             }
             catch (CdpException)
             {
