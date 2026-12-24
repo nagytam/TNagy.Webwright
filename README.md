@@ -28,6 +28,41 @@ await page.GetByRole("link").ClickAsync();
 Launch options: `Headless` (default `true`), `ExecutablePath`, `Channel`, `Args`, `Timeout`,
 `ChromiumSandbox`, `Proxy` and `FakeMedia` (fake camera and microphone).
 
+## Examples
+
+[`samples/TNagy.Webwright.Samples`](samples/TNagy.Webwright.Samples/Examples.cs) holds runnable examples. They serve
+their own pages, so they work offline, and the test suite runs each of them.
+
+```bash
+dotnet run --project samples/TNagy.Webwright.Samples
+```
+
+Name one to run it alone, and add `--headed` to watch:
+
+```bash
+dotnet run --project samples/TNagy.Webwright.Samples -- forms --headed
+```
+
+| Example | Shows |
+| --- | --- |
+| `quickstart` | Navigation, role locators, retrying assertions |
+| `forms` | Filling, selecting, checking, soft assertions |
+| `network` | Routing, faked responses, waiting for a response |
+| `popups-and-frames` | New windows and iframes |
+| `mobile` | Device emulation, touch, color scheme, geolocation |
+| `debugging` | Console messages, page errors, tracing |
+
+## Waiting and timeouts
+
+- Actions wait for their element to be ready, and assertions retry, until a timeout: 30 s for actions and
+  navigations (`SetDefaultTimeout`), 5 s for assertions (`Assertions.DefaultTimeout`). Retries start a few
+  milliseconds apart and back off to 100 ms.
+- The timeout also applies when the page cannot answer, for example while a dialog is open. Typing with a
+  `Delay` is not cut off by it.
+- Every action, wait and assertion takes a `CancellationToken`.
+- A page's console, error, frame and crash events are delivered one at a time, in order. A handler that blocks
+  holds back the ones after it.
+
 ## Browsers
 
 Without options, `LaunchAsync` uses the first of: `WEBWRIGHT_CHROME`, an installed Chrome or
@@ -136,6 +171,12 @@ Override `LaunchOptions`, `ContextOptions`, `TraceOnFailure` (on by default) or
 
 ## Changes from the previous version
 
+- `WaitForFunctionAsync` calls the expression when it is a function and awaits promises, like `EvaluateAsync`.
+- Timeouts now also end a call that the page does not answer.
+- `Touchscreen.TapAsync` and `ScrollAsync` send raw touch events. A scroll moves slightly less than the distance
+  asked for, by the few pixels the browser uses to recognize the gesture.
+- Assertions and the `Page` shortcuts such as `ClickAsync(selector)` gained an optional `CancellationToken`;
+  code compiled against an older build must be recompiled.
 - `GotoAsync` and `ReloadAsync` return the document's `Response?` (null when nothing was requested).
 - `GoBackAsync` and `GoForwardAsync` return `HistoryNavigation(Navigated, Response)`, not `bool`.
 - `EvaluateAsync` and `EvaluateHandleAsync` call the expression when it evaluates to a function.
@@ -220,13 +261,13 @@ the API from C# avoids pulling in an ASP.NET dependency.
 
 ### Not verified
 
-The library has been developed and tested on macOS with an installed Google Chrome. These have not
+The library has been developed on macOS and Linux and tested with an installed Google Chrome. These have not
 been tried:
 
 - A real Microsoft Edge. The test that launches it is inconclusive when Edge is absent.
 - A real Chrome for Testing download. `ChromeInstaller` is tested against a local server with fake
   archives.
-- Windows and Linux.
+- Windows.
 - The values of the device presets, which were written from memory and not checked against the
   devices.
 
@@ -245,6 +286,7 @@ download-progress test among them downloads several gigabytes and also needs
 
 ## Project layout
 
+- `samples/TNagy.Webwright.Samples`: runnable examples
 - `src/TNagy.Webwright`: the library
 - `src/TNagy.Webwright/Internal`: CDP transport, process control, in-page JavaScript engine
 - `src/TNagy.Webwright.MSTest`: MSTest base classes

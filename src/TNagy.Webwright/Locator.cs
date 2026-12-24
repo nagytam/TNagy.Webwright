@@ -165,7 +165,8 @@ public sealed partial class Locator
     /// <summary>Number of matching elements right now. Does not wait.</summary>
     public async Task<int> CountAsync(CancellationToken cancellationToken = default)
     {
-        var (count, _) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+        var (count, element) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+        Release(element);
         return count;
     }
 
@@ -427,7 +428,8 @@ public sealed partial class Locator
             if (!typed)
             {
                 typed = true;
-                await Page.Keyboard.TypeAsync(text, options.Delay, ct).ConfigureAwait(false);
+                // Typing with a delay may rightly take longer than the timeout for finding the element.
+                await Page.Keyboard.TypeAsync(text, options.Delay, cancellationToken).ConfigureAwait(false);
             }
 
             return Attempt<bool>.Done(true);
@@ -472,7 +474,7 @@ public sealed partial class Locator
         await PerformAsync("type into", options.Timeout, options.Force ? null : EditableReadiness, async (el, ct) =>
         {
             await el.CallAsync("function(){ this.focus(); return true; }", ct).ConfigureAwait(false);
-            await Page.Keyboard.TypeAsync(text, options.Delay, ct).ConfigureAwait(false);
+            await Page.Keyboard.TypeAsync(text, options.Delay, cancellationToken).ConfigureAwait(false);
             return Attempt<bool>.Done(true);
         }, cancellationToken, tracedValue: text).ConfigureAwait(false);
     }
@@ -531,6 +533,13 @@ public sealed partial class Locator
         }, cancellationToken, tracedName: checkedState ? "check" : "uncheck").ConfigureAwait(false);
     }
 
+    /// <summary>Selects the option of a select element with this value or label. Returns the selected values.</summary>
+    public Task<IReadOnlyList<string>> SelectOptionAsync(string value, ActionOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return SelectOptionAsync([value], options, cancellationToken);
+    }
+
     /// <summary>Selects options of a select element by value or label. Returns the selected values.</summary>
     public Task<IReadOnlyList<string>> SelectOptionAsync(string[] values, ActionOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -585,6 +594,7 @@ public sealed partial class Locator
             ct => SafeAsync(async token =>
             {
                 var (count, element) = await ResolveAsync(token).ConfigureAwait(false);
+                using var owned = Lease(element);
                 EnsureSingle(count);
                 if (state == WaitForState.Detached)
                 {
@@ -616,6 +626,7 @@ public sealed partial class Locator
     internal async Task<ElementState?> InspectOrNullAsync(CancellationToken cancellationToken)
     {
         var (count, element) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+        using var owned = Lease(element);
         EnsureSingle(count);
         return count == 0 ? null : await element!.InspectAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -624,6 +635,7 @@ public sealed partial class Locator
     internal async Task<(bool Found, T? Value)> ReadAsync<T>(Func<ElementHandle, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
     {
         var (count, element) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+        using var owned = Lease(element);
         EnsureSingle(count);
         if (count == 0)
         {
@@ -717,6 +729,7 @@ public sealed partial class Locator
 
             var spec = LocatorStep.Serialize(_steps.Skip(start).Take(i - start));
             var (count, element) = await QueryAsync(frame, spec, cancellationToken).ConfigureAwait(false);
+            using var owned = Lease(element);
             EnsureSingle(count);
             if (element is null
                 || await Page.ContentFrameAsync(frame, element.ObjectId, cancellationToken).ConfigureAwait(false) is not { } child)
@@ -729,6 +742,25 @@ public sealed partial class Locator
         }
 
         return (frame, LocatorStep.Serialize(_steps.Skip(start)));
+    }
+
+    /// <summary>
+    /// A handle keeps its node alive in the page until it is released, so those a locator made for itself are
+    /// released as soon as it is done with them.
+    /// </summary>
+    internal void Release(ElementHandle? element)
+    {
+        if (element is not null && !ReferenceEquals(element, _element))
+        {
+            _ = Script.ReleaseAsync(element.Session, element.ObjectId);
+        }
+    }
+
+    internal HandleLease Lease(ElementHandle? element) => new(this, element);
+
+    internal readonly struct HandleLease(Locator owner, ElementHandle? element) : IDisposable
+    {
+        public void Dispose() => owner.Release(element);
     }
 
     private void EnsureSingle(int count)
@@ -765,6 +797,9 @@ public sealed partial class Locator
             {
                 return Attempt<T>.Pending("element(s) not found");
             }
+
+            // Kept only when the handle itself is the result.
+            using var owned = Lease(typeof(T) == typeof(ElementHandle) ? null : handle);
 
             EnsureSingle(count);
             if (entry is not null && secret)

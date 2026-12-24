@@ -1,5 +1,5 @@
+using System.Buffers;
 using System.Net.WebSockets;
-using System.Text;
 
 namespace TNagy.Webwright.Internal.Cdp;
 
@@ -8,7 +8,11 @@ internal sealed class WebSocketTransport : ICdpTransport
 {
     private readonly ClientWebSocket _socket;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
-    private readonly byte[] _buffer = new byte[64 * 1024];
+    private const int InitialBuffer = 64 * 1024;
+    private const int MinimumRead = 16 * 1024;
+    private const int LargestRetainedBuffer = 4 * 1024 * 1024;
+
+    private ArrayBufferWriter<byte> _message = new(InitialBuffer);
 
     private WebSocketTransport(ClientWebSocket socket) => _socket = socket;
 
@@ -35,13 +39,13 @@ internal sealed class WebSocketTransport : ICdpTransport
         return new WebSocketTransport(socket);
     }
 
-    public async Task SendAsync(string message, CancellationToken cancellationToken)
+    public async Task SendAsync(ReadOnlyMemory<byte> message, CancellationToken cancellationToken)
     {
-        var bytes = Encoding.UTF8.GetBytes(message);
         await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await _socket.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, cancellationToken).ConfigureAwait(false);
+            // Not cancellable: ClientWebSocket aborts the whole connection when a send is cancelled.
+            await _socket.SendAsync(message, WebSocketMessageType.Text, endOfMessage: true, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
@@ -49,25 +53,29 @@ internal sealed class WebSocketTransport : ICdpTransport
         }
     }
 
-    public async Task<string?> ReceiveAsync(CancellationToken cancellationToken)
+    public async ValueTask<ReadOnlyMemory<byte>?> ReceiveAsync(CancellationToken cancellationToken)
     {
-        using var message = new MemoryStream();
+        // A large message such as a screenshot must not keep its buffer alive for the rest of the connection.
+        if (_message.Capacity > LargestRetainedBuffer)
+        {
+            _message = new ArrayBufferWriter<byte>(InitialBuffer);
+        }
+
+        _message.ResetWrittenCount();
         while (true)
         {
-            var result = await _socket.ReceiveAsync(_buffer, cancellationToken).ConfigureAwait(false);
+            var result = await _socket.ReceiveAsync(_message.GetMemory(MinimumRead), cancellationToken).ConfigureAwait(false);
             if (result.MessageType == WebSocketMessageType.Close)
             {
                 return null;
             }
 
-            message.Write(_buffer, 0, result.Count);
+            _message.Advance(result.Count);
             if (result.EndOfMessage)
             {
-                break;
+                return _message.WrittenMemory;
             }
         }
-
-        return Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length);
     }
 
     public async ValueTask DisposeAsync()

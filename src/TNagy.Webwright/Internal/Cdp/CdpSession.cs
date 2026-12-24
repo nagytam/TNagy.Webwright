@@ -16,7 +16,7 @@ internal sealed class CdpSession : IDisposable
     {
         _connection = connection;
         SessionId = sessionId;
-        _connection.EventReceived += OnEvent;
+        _connection.Subscribe(sessionId, OnEvent);
     }
 
     public string? SessionId { get; }
@@ -58,11 +58,18 @@ internal sealed class CdpSession : IDisposable
 
     private void OnEvent(CdpEvent evt)
     {
-        if (evt.SessionId == SessionId)
+        foreach (var handler in Delegate.EnumerateInvocationList(EventReceived))
         {
-            EventReceived?.Invoke(evt.Method, evt.Params);
+            try
+            {
+                handler(evt.Method, evt.Params);
+            }
+            catch (Exception)
+            {
+                // One faulty subscriber must not keep the event from the others.
+            }
         }
     }
 
-    public void Dispose() => _connection.EventReceived -= OnEvent;
+    public void Dispose() => _connection.Unsubscribe(SessionId, OnEvent);
 }

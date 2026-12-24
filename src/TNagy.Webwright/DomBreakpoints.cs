@@ -88,6 +88,11 @@ public sealed class DomBreakpoints
             }
         }
 
+        foreach (var objectId in _set.Select(s => s.ObjectId).Distinct())
+        {
+            await Script.ReleaseAsync(_page.Session, objectId).ConfigureAwait(false);
+        }
+
         _set.Clear();
         if (_enabled)
         {

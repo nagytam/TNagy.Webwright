@@ -90,7 +90,16 @@ function(count) {
                 [count],
                 returnByValue: false,
                 ct).ConfigureAwait(false);
-            await set(el, input.GetProperty("objectId").GetString()!, ct).ConfigureAwait(false);
+            var inputId = input.GetProperty("objectId").GetString()!;
+            try
+            {
+                await set(el, inputId, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                _ = Script.ReleaseAsync(el.Session, inputId);
+            }
+
             return Attempt<bool>.Done(true);
         }, cancellationToken);
 }

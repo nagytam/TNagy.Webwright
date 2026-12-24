@@ -3,24 +3,32 @@ namespace TNagy.Webwright.Internal;
 /// <summary>Waits for a locator to match one element and returns the protocol's references to it.</summary>
 internal static class SingleElement
 {
-    public static Task<string> ObjectIdAsync(Locator locator, CancellationToken cancellationToken) =>
-        Waiter.PollAsync(
-            async ct =>
-            {
-                var (found, objectId) = await locator.ReadAsync(
-                    (element, _) => element.Scope.Session == locator.Page.Session
-                        ? Task.FromResult(element.ObjectId)
-                        : throw new NotSupportedException("This is not supported for elements in cross-site iframes."),
-                    ct).ConfigureAwait(false);
-                return found ? Attempt<string>.Done(objectId!) : Attempt<string>.Pending("element(s) not found");
-            },
-            locator.Page.DefaultTimeout,
-            $"waiting for {locator}",
-            cancellationToken);
+    /// <summary>The object id of the element. The caller owns it and releases it when done.</summary>
+    public static async Task<string> ObjectIdAsync(Locator locator, CancellationToken cancellationToken)
+    {
+        var element = await locator.ElementHandleAsync(null, cancellationToken).ConfigureAwait(false);
+        if (element.Scope.Session != locator.Page.Session)
+        {
+            await element.DisposeAsync().ConfigureAwait(false);
+            throw new NotSupportedException("This is not supported for elements in cross-site iframes.");
+        }
+
+        return element.ObjectId;
+    }
 
     /// <summary>The DOM domain node id, which the CSS and DOMDebugger domains address elements by.</summary>
-    public static async Task<int> NodeIdAsync(Locator locator, CancellationToken cancellationToken) =>
-        await NodeIdAsync(locator.Page, await ObjectIdAsync(locator, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+    public static async Task<int> NodeIdAsync(Locator locator, CancellationToken cancellationToken)
+    {
+        var objectId = await ObjectIdAsync(locator, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await NodeIdAsync(locator.Page, objectId, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await Script.ReleaseAsync(locator.Page.Session, objectId).ConfigureAwait(false);
+        }
+    }
 
     public static async Task<int> NodeIdAsync(Page page, string objectId, CancellationToken cancellationToken)
     {

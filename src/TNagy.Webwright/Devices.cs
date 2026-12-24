@@ -1,6 +1,6 @@
 namespace TNagy.Webwright;
 
-/// <summary>Generic Sensor API types that can be overridden with <see cref="DeviceEmulation.SetSensorReadingAsync"/>.</summary>
+/// <summary>Generic Sensor API types that can be overridden with <see cref="DeviceEmulation.SetSensorReadingAsync(SensorType, double[])"/>.</summary>
 public enum SensorType
 {
     AbsoluteOrientation,
@@ -54,7 +54,7 @@ public sealed class DeviceEmulation
     /// <summary>
     /// Makes a sensor available to the page and sets its readings. Chrome then delivers
     /// these values through the Generic Sensor API (for example <c>new Accelerometer()</c>).
-    /// Call <see cref="SetSensorReadingAsync"/> after this to publish values.
+    /// Call <see cref="SetSensorReadingAsync(SensorType, double[])"/> after this to publish values.
     /// </summary>
     public async Task EnableSensorAsync(SensorType type, double minimumFrequency = 1, double maximumFrequency = 60, CancellationToken cancellationToken = default)
     {

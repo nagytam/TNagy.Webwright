@@ -166,8 +166,9 @@ public sealed class ChromeBuiltInModel
             cancellationToken.ThrowIfCancellationRequested();
             var progress = await _page.EvaluateAsync<DownloadState>(
                 "window.__webwrightDownload ?? { loaded: 0, state: 'starting', error: null }",
-                cancellationToken).ConfigureAwait(false);
-            onProgress?.Invoke(progress?.Loaded ?? 0);
+                cancellationToken).ConfigureAwait(false)
+                ?? new DownloadState(0, "starting", null);
+            onProgress?.Invoke(progress.Loaded);
 
             if (progress.State == "done")
             {

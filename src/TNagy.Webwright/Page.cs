@@ -9,6 +9,8 @@ namespace TNagy.Webwright;
 public sealed partial class Page
 {
     private readonly object _sync = new();
+    // Delivers the page's events one at a time and in the order the browser reported them.
+    private readonly EventQueue _events = new();
     private readonly HashSet<string> _seenLifecycle = new();
     private readonly List<LifecycleWaiter> _lifecycleWaiters = new();
     private readonly TaskCompletionSource _firstNavigation = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -46,7 +48,10 @@ public sealed partial class Page
     /// <summary>Raised when a JavaScript dialog opens. If nobody subscribes, dialogs are dismissed automatically.</summary>
     public event Action<Dialog>? DialogOpened;
 
-    /// <summary>Raised when the page calls a console method such as console.log.</summary>
+    /// <summary>
+    /// Raised when the page calls a console method such as console.log. The page's console, error, frame and crash
+    /// events are delivered one at a time and in order, off the protocol thread.
+    /// </summary>
     public event Action<ConsoleMessage>? ConsoleMessageReceived;
 
     /// <summary>Raised for exceptions that the page's scripts, including those in its frames, did not catch.</summary>
@@ -329,6 +334,13 @@ public sealed partial class Page
     public Task WaitForUrlAsync(string url, double? timeout = null, CancellationToken cancellationToken = default) =>
         WaitForUrlAsync(candidate => candidate == Context.ResolveUrl(url), $"waiting for URL \"{url}\"", timeout, cancellationToken);
 
+    /// <summary>Waits until the URL matches <paramref name="url"/>.</summary>
+    public Task WaitForUrlAsync(Regex url, double? timeout = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        return WaitForUrlAsync(url.IsMatch, $"waiting for URL matching {url}", timeout, cancellationToken);
+    }
+
     /// <summary>Waits until a predicate returns true for the current URL.</summary>
     public Task WaitForUrlAsync(Func<string, bool> predicate, double? timeout = null, CancellationToken cancellationToken = default) =>
         WaitForUrlAsync(predicate, "waiting for URL predicate", timeout, cancellationToken);
@@ -372,14 +384,18 @@ public sealed partial class Page
     public Task<JSHandle> EvaluateHandleAsync(string expression, object? arg = null, CancellationToken cancellationToken = default) =>
         MainFrame.EvaluateHandleAsync(expression, arg, cancellationToken);
 
-    /// <summary>Waits until a JavaScript expression evaluates to a truthy value.</summary>
+    /// <summary>
+    /// Waits until a JavaScript expression evaluates to a truthy value. When the expression is a function, it is
+    /// called, and a promise is awaited: <c>"() =&gt; window.ready"</c> waits for <c>window.ready</c>.
+    /// </summary>
     public Task WaitForFunctionAsync(string expression, WaitForFunctionOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new WaitForFunctionOptions();
-        var wrapped = $"!!({expression})";
+        ArgumentException.ThrowIfNullOrWhiteSpace(expression);
+        var wrapped = Script.AsPredicate(expression);
         return Waiter.PollAsync(async ct =>
         {
-            var truthy = await EvaluateAsync<bool>(wrapped, ct).ConfigureAwait(false);
+            var truthy = Json.ValueOf<bool>(await EvaluateRemoteAsync(wrapped, returnByValue: true, ct).ConfigureAwait(false));
             return truthy ? Attempt<bool>.Done(true) : Attempt<bool>.Pending("expression is falsy");
         }, options.Timeout ?? DefaultTimeout, $"waiting for function \"{expression}\"", cancellationToken);
     }
@@ -419,31 +435,48 @@ public sealed partial class Page
     public Task DragAndDropAsync(string source, string target, DragOptions? options = null, CancellationToken cancellationToken = default) =>
         Locator(source).DragToAsync(Locator(target), options, cancellationToken);
 
-    public Task DispatchEventAsync(string selector, string type, object? eventInit = null) => Locator(selector).DispatchEventAsync(type, eventInit);
+    public Task DispatchEventAsync(string selector, string type, object? eventInit = null, double? timeout = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).DispatchEventAsync(type, eventInit, timeout, cancellationToken);
 
     // Convenience shortcuts that delegate to a CSS locator, mirroring Playwright's page.click(selector) family.
 
-    public Task ClickAsync(string selector, ClickOptions? options = null) => Locator(selector).ClickAsync(options);
+    public Task ClickAsync(string selector, ClickOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).ClickAsync(options, cancellationToken);
 
-    public Task FillAsync(string selector, string value, ActionOptions? options = null) => Locator(selector).FillAsync(value, options);
+    public Task FillAsync(string selector, string value, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).FillAsync(value, options, cancellationToken);
 
-    public Task TypeAsync(string selector, string text, TypeOptions? options = null) => Locator(selector).TypeAsync(text, options);
+    public Task TypeAsync(string selector, string text, TypeOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).TypeAsync(text, options, cancellationToken);
 
-    public Task HoverAsync(string selector, ActionOptions? options = null) => Locator(selector).HoverAsync(options);
+    public Task PressAsync(string selector, string key, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).PressAsync(key, options, cancellationToken);
 
-    public Task CheckAsync(string selector, ActionOptions? options = null) => Locator(selector).CheckAsync(options);
+    public Task HoverAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).HoverAsync(options, cancellationToken);
 
-    public Task UncheckAsync(string selector, ActionOptions? options = null) => Locator(selector).UncheckAsync(options);
+    public Task CheckAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).CheckAsync(options, cancellationToken);
+
+    public Task UncheckAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).UncheckAsync(options, cancellationToken);
 
     public Task<IReadOnlyList<string>> SelectOptionAsync(string selector, params string[] values) => Locator(selector).SelectOptionAsync(values);
 
-    public Task<string?> TextContentAsync(string selector) => Locator(selector).TextContentAsync();
+    public Task<IReadOnlyList<string>> SelectOptionAsync(string selector, string[] values, CancellationToken cancellationToken) =>
+        Locator(selector).SelectOptionAsync(values, null, cancellationToken);
 
-    public Task<string?> InnerTextAsync(string selector) => Locator(selector).InnerTextAsync();
+    public Task<string?> TextContentAsync(string selector, CancellationToken cancellationToken = default) =>
+        Locator(selector).TextContentAsync(null, cancellationToken);
 
-    public Task<bool> IsVisibleAsync(string selector) => Locator(selector).IsVisibleAsync();
+    public Task<string?> InnerTextAsync(string selector, CancellationToken cancellationToken = default) =>
+        Locator(selector).InnerTextAsync(null, cancellationToken);
 
-    public Task WaitForSelectorAsync(string selector, WaitForOptions? options = null) => Locator(selector).WaitForAsync(options);
+    public Task<bool> IsVisibleAsync(string selector, CancellationToken cancellationToken = default) =>
+        Locator(selector).IsVisibleAsync(cancellationToken);
+
+    public Task WaitForSelectorAsync(string selector, WaitForOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).WaitForAsync(options, cancellationToken);
 
     private Locator Root() => new(this, Array.Empty<LocatorStep>());
 
@@ -711,7 +744,7 @@ public sealed partial class Page
                 if (ConsoleMessageReceived is { } handler)
                 {
                     var message = ParseConsoleMessage(parameters);
-                    _ = Task.Run(() => handler(message));
+                    _events.Post(() => handler(message));
                 }
 
                 break;
@@ -726,7 +759,7 @@ public sealed partial class Page
                 if (PageError is { } handler)
                 {
                     var error = TNagy.Webwright.PageError.Parse(parameters);
-                    _ = Task.Run(() => handler(error));
+                    _events.Post(() => handler(error));
                 }
 
                 break;

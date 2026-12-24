@@ -125,7 +125,7 @@ public sealed class Frame
             {
                 try
                 {
-                    var remote = await EvaluateRemoteAsync($"!!({expression})", returnByValue: true, ct).ConfigureAwait(false);
+                    var remote = await EvaluateRemoteAsync(Script.AsPredicate(expression), returnByValue: true, ct).ConfigureAwait(false);
                     return Json.ValueOf<bool>(remote) ? Attempt<bool>.Done(true) : Attempt<bool>.Pending("expression is falsy");
                 }
                 catch (CdpException ex) when (!IsDetached)
@@ -304,6 +304,7 @@ public sealed class Frame
                 new object?[] { box.X, box.Y, box.Width, box.Height },
                 returnByValue: true,
                 cancellationToken).ConfigureAwait(false);
+            _ = Script.ReleaseAsync(frame.ParentFrame!.Session, owner);
             var value = result.GetProperty("value");
             box = new BoundingBox(
                 value.GetProperty("x").GetDouble(),

@@ -101,7 +101,7 @@ public sealed partial class AccessibilityInspector
 
         visiting.Remove(id);
         return new AccessibilityNode(
-            Value(raw, "role"),
+            Value(raw, "role") ?? string.Empty,
             Value(raw, "name") ?? string.Empty,
             Value(raw, "value"),
             raw.TryGetProperty("ignored", out var ignored) && ignored.GetBoolean(),

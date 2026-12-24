@@ -451,7 +451,7 @@ public sealed partial class Page
         else if (method == "Runtime.consoleAPICalled" && ConsoleMessageReceived is { } handler)
         {
             var message = ParseConsoleMessage(parameters);
-            _ = Task.Run(() => handler(message));
+            _events.Post(() => handler(message));
         }
     }
 
@@ -521,7 +521,7 @@ public sealed partial class Page
     {
         if (handler is not null)
         {
-            _ = Task.Run(() => handler(value));
+            _events.Post(() => handler(value));
         }
     }
 

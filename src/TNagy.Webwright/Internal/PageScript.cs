@@ -46,8 +46,17 @@ internal static class PageScript
     return out;
   };
 
+  // What one locator resolution has already computed. The DOM cannot change while it runs; null between runs.
+  let cache = null;
+  const memo = (map, key, compute) => {
+    let value = map.get(key);
+    if (value === undefined) map.set(key, value = compute(key));
+    return value;
+  };
+
   // The visible-to-the-user text of an element: includes shadow trees, ignores script and style.
-  const rawText = (node) => {
+  const rawText = (node) => (cache && node.nodeType === Node.ELEMENT_NODE ? memo(cache.text, node, readText) : readText(node));
+  const readText = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return node.data;
     if (node.nodeType === Node.ELEMENT_NODE) {
       if (SKIPPED.has(node.tagName)) return '';
@@ -166,20 +175,29 @@ internal static class PageScript
 
   // ----- Hidden from assistive technology -----
 
+  // Whether the node takes itself and everything in it out of the accessibility tree.
+  const removesSubtree = (n, style) => {
+    if ((n.getAttribute('aria-hidden') || '').toLowerCase() === 'true' || style.display === 'none') return true;
+    const parent = n.parentElement;
+    if (!parent) return false;
+    if (parent.shadowRoot && !n.assignedSlot) return true;
+    return parent.tagName === 'DETAILS' && !parent.open && n !== parent.querySelector(':scope > summary');
+  };
+
+  const hidesContent = (n) => {
+    const style = getComputedStyle(n);
+    if (style.contentVisibility === 'hidden' || removesSubtree(n, style)) return true;
+    const parent = flatParentOf(n);
+    return !!parent && isHiddenAncestor(parent);
+  };
+  const isHiddenAncestor = (n) => (cache ? memo(cache.hidden, n, hidesContent) : hidesContent(n));
+
   const isHiddenForAria = (el) => {
     if (SKIPPED.has(el.tagName)) return true;
-    const visibility = getComputedStyle(el).visibility;
-    if (visibility === 'hidden' || visibility === 'collapse') return true;
-    for (let n = el; n; n = flatParentOf(n)) {
-      if ((n.getAttribute('aria-hidden') || '').toLowerCase() === 'true') return true;
-      const style = getComputedStyle(n);
-      if (style.display === 'none') return true;
-      if (n !== el && style.contentVisibility === 'hidden') return true;
-      const parent = n.parentElement;
-      if (parent && parent.shadowRoot && !n.assignedSlot) return true;
-      if (parent && parent.tagName === 'DETAILS' && !parent.open && n !== parent.querySelector(':scope > summary')) return true;
-    }
-    return false;
+    const style = getComputedStyle(el);
+    if (style.visibility === 'hidden' || style.visibility === 'collapse' || removesSubtree(el, style)) return true;
+    const parent = flatParentOf(el);
+    return !!parent && isHiddenAncestor(parent);
   };
 
   // ----- Accessible names (accname 1.2) -----
@@ -362,10 +380,16 @@ internal static class PageScript
     return false;
   };
 
+  const hasShadowTree = (root) => {
+    if (root.shadowRoot) return true;
+    for (const el of root.querySelectorAll('*')) if (el.shadowRoot) return true;
+    return false;
+  };
+
   const queryCss = (root, selector) => {
-    root.querySelector(selector); // Throws on an invalid selector.
+    const light = root.querySelectorAll(selector); // Throws on an invalid selector.
+    if (!hasShadowTree(root)) return Array.from(light);
     const all = descendants(root);
-    if (!root.shadowRoot && !all.some((el) => el.shadowRoot)) return Array.from(root.querySelectorAll(selector));
     const list = parseCss(selector);
     return all.filter((el) => list.some((parts) => matchesComplex(el, parts, parts.length - 1, root)));
   };
@@ -483,7 +507,15 @@ internal static class PageScript
     }
   };
 
-  const resolve = (spec, roots = [document]) => spec.reduce(applyStep, roots);
+  const resolve = (spec, roots = [document]) => {
+    const outer = cache;
+    cache = outer || { text: new Map(), hidden: new Map() };
+    try {
+      return spec.reduce(applyStep, roots);
+    } finally {
+      cache = outer;
+    }
+  };
 
   // ----- Element state -----
 

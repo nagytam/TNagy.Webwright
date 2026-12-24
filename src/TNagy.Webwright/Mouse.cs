@@ -68,12 +68,32 @@ public sealed class Mouse
     public async Task ClickAsync(double x, double y, ClickOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new ClickOptions();
-        await MoveAsync(x, y, cancellationToken).ConfigureAwait(false);
+        if (_buttons != 0 || IsDragging)
+        {
+            // Moving with a button held may start or continue a drag, which takes several steps.
+            await MoveAsync(x, y, cancellationToken).ConfigureAwait(false);
+            await Task.WhenAll(Buttons(options, cancellationToken)).ConfigureAwait(false);
+            return;
+        }
+
+        // The browser answers each input event after the next frame, so the events are sent together: it handles
+        // them in order, and the whole click takes one frame instead of one for each event.
+        _x = x;
+        _y = y;
+        var move = Dispatch("mouseMoved", MouseButton.Left, 0, 0, cancellationToken);
+        await Task.WhenAll([move, .. Buttons(options, cancellationToken)]).ConfigureAwait(false);
+    }
+
+    private List<Task> Buttons(ClickOptions options, CancellationToken cancellationToken)
+    {
+        var sent = new List<Task>();
         for (var count = 1; count <= options.ClickCount; count++)
         {
-            await Dispatch("mousePressed", options.Button, ButtonMask(options.Button), count, cancellationToken, options.Modifiers).ConfigureAwait(false);
-            await Dispatch("mouseReleased", options.Button, 0, count, cancellationToken, options.Modifiers).ConfigureAwait(false);
+            sent.Add(Dispatch("mousePressed", options.Button, ButtonMask(options.Button), count, cancellationToken, options.Modifiers));
+            sent.Add(Dispatch("mouseReleased", options.Button, 0, count, cancellationToken, options.Modifiers));
         }
+
+        return sent;
     }
 
     /// <summary>Scrolls the page with the mouse wheel at the current pointer position.</summary>
