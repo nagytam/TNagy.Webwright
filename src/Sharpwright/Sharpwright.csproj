@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Sharpwright</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Description>A Playwright-style browser automation library for .NET that drives Chromium over the Chrome DevTools Protocol. No Node.js required.</Description>
+    <PackageId>Sharpwright</PackageId>
+    <Authors>Tamas Nagy</Authors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sharpwright.Tests" />
+  </ItemGroup>
+
+</Project>
