@@ -6,7 +6,7 @@ using TNagy.Webwright.Internal.Cdp;
 namespace TNagy.Webwright;
 
 /// <summary>A document of a page: the main frame or an iframe, same-origin or cross-origin.</summary>
-public sealed class Frame
+public sealed class Frame : ILocatorScope
 {
     private string _url = string.Empty;
 

@@ -96,10 +96,10 @@ public sealed class ApiResponse
 
     public Task<byte[]> BodyAsync(CancellationToken cancellationToken = default) => Task.FromResult(_body);
 
-    public Task<string> TextAsync(CancellationToken cancellationToken = default) => Task.FromResult(Encoding.UTF8.GetString(_body));
+    public Task<string> TextAsync(CancellationToken cancellationToken = default) => Task.FromResult(Json.TextOf(_body));
 
     public Task<T?> JsonAsync<T>(CancellationToken cancellationToken = default) =>
-        Task.FromResult(JsonSerializer.Deserialize<T>(_body, Json.Options));
+        Task.FromResult(Json.Deserialize<T>(_body));
 }
 
 /// <summary>Creates standalone API request contexts. Obtained from <see cref="Playwright.ApiRequest"/>.</summary>
@@ -110,16 +110,17 @@ public sealed class ApiRequest
     }
 
     /// <summary>A client with its own cookie jar.</summary>
-    public async Task<ApiRequestContext> NewContextAsync(ApiRequestNewContextOptions? options = null)
+    public async Task<ApiRequestContext> NewContextAsync(
+        ApiRequestNewContextOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new ApiRequestNewContextOptions();
         var state = options.StorageStatePath is { } path
-            ? await StorageState.LoadAsync(path).ConfigureAwait(false)
+            ? await StorageState.LoadAsync(path, cancellationToken).ConfigureAwait(false)
             : options.StorageState;
         var cookies = new MemoryCookieStore();
         foreach (var cookie in state?.Cookies ?? [])
         {
-            await cookies.SetAsync(cookie, CancellationToken.None).ConfigureAwait(false);
+            await cookies.SetAsync(cookie, cancellationToken).ConfigureAwait(false);
         }
 
         return new ApiRequestContext(options, cookies, () => 30_000) { Origins = state?.Origins ?? [] };
@@ -375,7 +376,7 @@ public sealed class ApiRequestContext : IAsyncDisposable
         if (!headers.ContainsKey("cookie"))
         {
             var cookies = (await _cookies.GetAsync(cancellationToken).ConfigureAwait(false))
-                .Where(c => Applies(c, url))
+                .Where(c => CookieMatcher.Matches(c, url))
                 .OrderByDescending(c => c.Path?.Length ?? 0)
                 .Select(c => $"{c.Name}={c.Value}")
                 .ToArray();
@@ -398,32 +399,6 @@ public sealed class ApiRequestContext : IAsyncDisposable
         }
 
         return result;
-    }
-
-    /// <summary>The cookie rules of RFC 6265: host-only and domain cookies, path boundaries, Secure and expiry.</summary>
-    private static bool Applies(Cookie cookie, Uri url)
-    {
-        if (cookie.Expires is > 0 && cookie.Expires < DateTimeOffset.UtcNow.ToUnixTimeSeconds())
-        {
-            return false;
-        }
-
-        // Browsers treat loopback as secure even over http.
-        if (cookie.Secure == true && url.Scheme != Uri.UriSchemeHttps && !url.IsLoopback)
-        {
-            return false;
-        }
-
-        var domain = cookie.Domain ?? string.Empty;
-        var host = url.Host;
-        var hostMatches = domain.StartsWith('.')
-            ? host.Equals(domain[1..], StringComparison.OrdinalIgnoreCase) || host.EndsWith(domain, StringComparison.OrdinalIgnoreCase)
-            : host.Equals(domain, StringComparison.OrdinalIgnoreCase);
-        var path = string.IsNullOrEmpty(cookie.Path) ? "/" : cookie.Path;
-        var requested = url.AbsolutePath;
-        return hostMatches
-            && requested.StartsWith(path, StringComparison.Ordinal)
-            && (requested.Length == path.Length || path.EndsWith('/') || requested[path.Length] == '/');
     }
 
     private async Task StoreCookiesAsync(Uri url, HttpResponseMessage response, CancellationToken cancellationToken)

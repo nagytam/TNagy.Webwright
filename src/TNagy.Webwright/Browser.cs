@@ -156,11 +156,24 @@ public sealed partial class Browser : IAsyncDisposable
         }
     }
 
-    /// <summary>Convenience: creates a fresh context and opens one page in it.</summary>
+    /// <summary>
+    /// Convenience: creates a fresh context and opens one page in it. The context belongs to the page: closing the
+    /// page with <see cref="Page.CloseAsync"/> closes it too, unless other pages are open in it by then.
+    /// </summary>
     public async Task<Page> NewPageAsync(BrowserNewContextOptions? options = null, CancellationToken cancellationToken = default)
     {
         var context = await NewContextAsync(options, cancellationToken).ConfigureAwait(false);
-        return await context.NewPageAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var page = await context.NewPageAsync(cancellationToken).ConfigureAwait(false);
+            page.OwnsContext = true;
+            return page;
+        }
+        catch
+        {
+            await context.CloseAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 
     internal void RemoveContext(BrowserContext context)

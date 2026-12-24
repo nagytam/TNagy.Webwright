@@ -10,7 +10,7 @@ namespace TNagy.Webwright;
 /// auto-wait until the element is attached, visible, enabled and receiving pointer events.
 /// Actions are strict: they fail if the locator matches more than one element. Use <see cref="First"/>, <see cref="Nth"/> or <see cref="Filter"/> to narrow it.
 /// </summary>
-public sealed partial class Locator
+public sealed partial class Locator : ILocatorScope
 {
     private readonly IReadOnlyList<LocatorStep> _steps;
     private readonly Frame? _frame; // Where resolution starts; null for the main frame.
@@ -40,6 +40,9 @@ public sealed partial class Locator
     internal Locator Enter() => Chain(new LocatorStep(LocatorStep.ContentFrameKind));
 
     // ----- Chaining -----
+
+    // A member cannot be named after its class, so the class offers Locate and the interface forwards to it.
+    Locator ILocatorScope.Locator(string selector) => Locate(selector);
 
     /// <summary>Finds elements inside the elements of this locator.</summary>
     public Locator Locate(string selector) => Chain(LocatorStep.ParseSelector(selector));

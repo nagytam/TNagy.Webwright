@@ -6,7 +6,7 @@ namespace TNagy.Webwright;
 /// A lazy reference to the document inside an iframe element. Locators created from it find the iframe and
 /// enter it every time they are used, so they work across navigations of the frame.
 /// </summary>
-public sealed class FrameLocator
+public sealed class FrameLocator : ILocatorScope
 {
     internal FrameLocator(Locator owner) => Owner = owner;
 

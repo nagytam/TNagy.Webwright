@@ -17,6 +17,7 @@ public static class Examples
             ["forms"] = FormsAsync,
             ["network"] = NetworkAsync,
             ["popups-and-frames"] = PopupsAndFramesAsync,
+            ["components"] = ComponentsAsync,
             ["mobile"] = MobileAsync,
             ["debugging"] = DebuggingAsync,
         };
@@ -126,6 +127,34 @@ public static class Examples
         await payment.GetByRole("button").ClickAsync();
         await Expect(payment.GetByRole("button")).ToHaveTextAsync("Paid");
         Console.WriteLine("  read the popup and paid inside the frame");
+    }
+
+    /// <summary>
+    /// Write a helper once and use it wherever its markup appears: the page, one part of it, or an iframe.
+    /// </summary>
+    private static async Task ComponentsAsync(Playwright playwright, Browser browser, string output)
+    {
+        const string search = "<label>Search <input></label><button onclick=\"this.nextElementSibling.textContent = 'Results for ' + this.parentNode.querySelector('input').value\">Go</button><p role=status></p>";
+        await using var context = await browser.NewContextAsync();
+        await ServeAsync(context, new()
+        {
+            ["/"] = $"<header>{search}</header><main>{search}</main><iframe src='/embedded' title=Help></iframe>",
+            ["/embedded"] = search,
+        });
+        var page = await context.NewPageAsync();
+        await page.GotoAsync($"{Site}/");
+
+        await SearchAsync(page.Locator("header"), "shoes");
+        await SearchAsync(page.Locator("main"), "hats");
+        await SearchAsync(page.FrameLocator("iframe[title=Help]"), "returns");
+        Console.WriteLine("  one helper searched the header, the main area and the frame");
+    }
+
+    private static async Task SearchAsync(ILocatorScope area, string term)
+    {
+        await area.GetByLabel("Search").FillAsync(term);
+        await area.GetByRole("button", new GetByRoleOptions { Name = "Go" }).ClickAsync();
+        await Expect(area.GetByRole("status")).ToHaveTextAsync($"Results for {term}");
     }
 
     /// <summary>Emulate a phone: screen size, touch, user agent, dark color scheme and location.</summary>

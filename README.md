@@ -49,6 +49,7 @@ dotnet run --project samples/TNagy.Webwright.Samples -- forms --headed
 | `forms` | Filling, selecting, checking, soft assertions |
 | `network` | Routing, faked responses, waiting for a response |
 | `popups-and-frames` | New windows and iframes |
+| `components` | One helper for the page, a part of it and an iframe (`ILocatorScope`) |
 | `mobile` | Device emulation, touch, color scheme, geolocation |
 | `debugging` | Console messages, page errors, tracing |
 
@@ -62,6 +63,16 @@ dotnet run --project samples/TNagy.Webwright.Samples -- forms --headed
 - Every action, wait and assertion takes a `CancellationToken`.
 - A page's console, error, frame and crash events are delivered one at a time, in order. A handler that blocks
   holds back the ones after it.
+
+## Page objects and helpers
+
+`Page`, `Frame`, `FrameLocator` and `Locator` implement `ILocatorScope`, the locator factories they share. Take it in
+a helper that should not care where its markup is. Through the interface every scope has `Locator(selector)`; on a
+`Locator` itself that method is called `Locate`.
+
+```csharp
+static Task SignInAsync(ILocatorScope form, string email) => form.GetByLabel("Email").FillAsync(email);
+```
 
 ## Browsers
 
@@ -173,6 +184,13 @@ Override `LaunchOptions`, `ContextOptions`, `TraceOnFailure` (on by default) or
 
 - `WaitForFunctionAsync` calls the expression when it is a function and awaits promises, like `EvaluateAsync`.
 - Timeouts now also end a call that the page does not answer.
+- Closing the page that `Browser.NewPageAsync` returned closes its context too, unless the context has other
+  pages by then.
+- `CookieMatcher`, which `Page.CookiesAsync(urls)` uses, follows RFC 6265: a cookie without a leading dot in its
+  domain is for that host only, a path matches whole segments, expired cookies are left out, and secure cookies
+  match loopback addresses over HTTP.
+- `Worker.WaitForFunctionAsync` treats its expression like the page's does, and a worker's events are delivered
+  in order.
 - `Touchscreen.TapAsync` and `ScrollAsync` send raw touch events. A scroll moves slightly less than the distance
   asked for, by the few pixels the browser uses to recognize the gesture.
 - Assertions and the `Page` shortcuts such as `ClickAsync(selector)` gained an optional `CancellationToken`;

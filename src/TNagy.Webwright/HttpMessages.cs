@@ -202,10 +202,10 @@ public sealed class Response
     }
 
     public async Task<string> TextAsync(CancellationToken cancellationToken = default) =>
-        Encoding.UTF8.GetString(await BodyAsync(cancellationToken).ConfigureAwait(false));
+        Json.TextOf(await BodyAsync(cancellationToken).ConfigureAwait(false));
 
     public async Task<T?> JsonAsync<T>(CancellationToken cancellationToken = default) =>
-        JsonSerializer.Deserialize<T>(await BodyAsync(cancellationToken).ConfigureAwait(false), Json.Options);
+        Json.Deserialize<T>(await BodyAsync(cancellationToken).ConfigureAwait(false));
 
     public override string ToString() => $"{Status} {Url}";
 }

@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace TNagy.Webwright;
 
 /// <summary>A browser tab. Navigate it, query it with <see cref="Locator(string)"/>, and drive it with the keyboard and mouse.</summary>
-public sealed partial class Page
+public sealed partial class Page : ILocatorScope
 {
     private readonly object _sync = new();
     // Delivers the page's events one at a time and in the order the browser reported them.
@@ -542,6 +542,7 @@ public sealed partial class Page
     {
         if (IsClosed)
         {
+            await CloseOwnedContextAsync().ConfigureAwait(false);
             return;
         }
 
@@ -559,7 +560,14 @@ public sealed partial class Page
         {
             await video.FinishAsync().ConfigureAwait(false);
         }
+
+        await CloseOwnedContextAsync().ConfigureAwait(false);
     }
+
+    /// <summary>Set for the page of <see cref="Browser.NewPageAsync"/>.</summary>
+    internal bool OwnsContext { get; set; }
+
+    private Task CloseOwnedContextAsync() => OwnsContext && Context.Pages.Count == 0 ? Context.CloseAsync() : Task.CompletedTask;
 
     internal void MarkClosed()
     {
