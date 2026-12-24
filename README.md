@@ -1,19 +1,19 @@
-# Sharpwright
+# TNagy.Webwright
 
 A browser automation library for .NET in the style of Playwright, written entirely in C#.
-It drives Chrome directly over the Chrome DevTools Protocol (CDP). There is no Node.js
-dependency and no bundled browser: it uses a Chrome installation on your machine.
+It drives Chrome and Microsoft Edge directly over the Chrome DevTools Protocol (CDP). There is no
+Node.js dependency and no bundled browser: it uses a browser installed on your machine, or one you
+ask it to download.
 
 ## Requirements
 
 - .NET SDK 11 (the library and tests target `net11.0`)
-- Google Chrome (or Chromium). Sharpwright looks for it in the usual install locations,
-  or you can set `SHARPWRIGHT_CHROME` or pass `ExecutablePath` at launch.
+- Google Chrome, Chromium or Microsoft Edge. See [Browsers](#browsers) for how one is found.
 
 ## Quick start
 
 ```csharp
-using Sharpwright;
+using TNagy.Webwright;
 
 await using var playwright = await Playwright.CreateAsync();
 await using var browser = await playwright.Chromium.LaunchAsync(); // headless by default
@@ -21,39 +21,170 @@ await using var context = await browser.NewContextAsync();
 var page = await context.NewPageAsync();
 
 await page.GotoAsync("https://example.com");
-await page.Locator("a").ClickAsync();
 await Assertions.Expect(page).ToHaveTitleAsync("Example Domain");
+await page.GetByRole("link").ClickAsync();
 ```
 
-Launch options: `Headless` (default `true`), `ExecutablePath`, extra `Args`,
-`Timeout`, and `ChromiumSandbox`.
+Launch options: `Headless` (default `true`), `ExecutablePath`, `Channel`, `Args`, `Timeout`,
+`ChromiumSandbox`, `Proxy` and `FakeMedia` (fake camera and microphone).
+
+## Browsers
+
+Without options, `LaunchAsync` uses the first of: `WEBWRIGHT_CHROME`, an installed Chrome or
+Chromium, a Chrome downloaded by `ChromeInstaller`, then another Chromium-based browser (Edge, and
+Brave on macOS). `ExecutablePath` overrides all of this.
+
+For Edge, set `Channel` to `msedge`, `msedge-beta`, `msedge-dev` or `msedge-canary`
+(`WEBWRIGHT_EDGE` overrides where it is). `chrome` asks for Chrome or Chromium only.
+
+`ChromeInstaller` downloads Chrome for Testing when no Chrome is installed. Nothing is downloaded
+unless you call it, for example from a test setup method:
+
+```csharp
+using TNagy.Webwright;
+
+string chrome = await ChromeInstaller.EnsureInstalledAsync(
+    progress: new Progress<ChromeInstallProgress>(p => Console.WriteLine($"{p.Stage} {p.Fraction:P0}")));
+```
+
+`ChromeInstallerOptions` sets the cache directory, the release channel, a mirror for the version
+list, and whether an installed Chrome is acceptable. `LaunchAsync` finds Stable downloads in the
+default cache by itself; in other cases pass the returned path as `ExecutablePath`.
+
+Two other ways to start:
+
+- `Chromium.LaunchPersistentContextAsync(userDataDir)` keeps cookies and storage between runs, and
+  can load unpacked extensions. The directory is never deleted.
+- `Chromium.ConnectOverCDPAsync("http://localhost:9222")` attaches to a running browser. Closing it
+  disconnects and leaves the browser and its tabs running.
 
 ## API surface
 
 | Area | Entry points |
 | --- | --- |
-| Browser | `Playwright.Chromium.LaunchAsync`, `Browser.NewContextAsync`, `NewPageAsync` |
-| Pages | `GotoAsync`, `ReloadAsync`, `GoBackAsync`, `GoForwardAsync`, `SetContentAsync`, `ScreenshotAsync`, `EvaluateAsync<T>`, `WaitForFunctionAsync` |
-| Locators | `Locator`, `GetByText`, `GetByRole`, `GetByLabel`, `GetByPlaceholder`, `GetByTestId`, `GetByTitle`; chaining, `First`/`Last`/`Nth`/`Filter` |
-| Actions | `ClickAsync`, `FillAsync`, `TypeAsync`, `PressAsync`, `CheckAsync`, `SelectOptionAsync`, `HoverAsync`, `TapAsync` |
+| Browser | `LaunchAsync`, `LaunchPersistentContextAsync`, `ConnectOverCDPAsync`, `Browser.NewContextAsync`, `NewPageAsync` |
+| Context options | viewport, device scale, mobile, touch, user agent, locale, time zone, color scheme, headers, HTTP credentials, proxy, permissions, geolocation, offline, base URL, JavaScript off, HTTPS errors (`BrowserNewContextOptions`); presets in `playwright.Devices["iPhone 13"]` |
+| Pages | `GotoAsync`, `ReloadAsync`, `GoBackAsync`, `GoForwardAsync`, `SetContentAsync`, `EvaluateAsync<T>`, `EvaluateHandleAsync`, `WaitForFunctionAsync`, `AddInitScriptAsync`, `ExposeFunctionAsync`, `ExposeBindingAsync`, `AddScriptTagAsync` |
+| Popups and workers | `RunAndWaitForPopupAsync`, `BrowserContext.RunAndWaitForPageAsync`, `Page.Workers`, `BrowserContext.ServiceWorkers` |
+| Frames | `Page.Frames`, `Page.FrameLocator`, `Locator.ContentFrame` |
+| Locators | `Locator` (CSS, `xpath=`, `text=`), `GetByRole`, `GetByText`, `GetByLabel`, `GetByPlaceholder`, `GetByAltText`, `GetByTitle`, `GetByTestId`; `First`/`Last`/`Nth`/`Filter`/`And`/`Or` |
+| Actions | `ClickAsync`, `DblClickAsync`, `FillAsync`, `PressSequentiallyAsync`, `PressAsync`, `CheckAsync`, `SelectOptionAsync`, `HoverAsync`, `TapAsync`, `DragToAsync`, `DispatchEventAsync` |
+| Files | `SetInputFilesAsync`, `RunAndWaitForFileChooserAsync`, `RunAndWaitForDownloadAsync`, `Download.SaveAsAsync` |
 | Input | `Page.Keyboard`, `Page.Mouse`, `Page.Touchscreen` (tap, scroll, pinch) |
-| Assertions | `Assertions.Expect(locator or page)` with `Not`, auto-retry until timeout |
-| Dialogs and console | `DialogOpened`, `ConsoleMessageReceived` events |
-| Cookies | `Page.AddCookiesAsync`, `CookiesAsync`, `ClearCookiesAsync`, `BrowserContext.GrantPermissionsAsync` |
-| Storage | `Page.LocalStorage`, `Page.SessionStorage`, `Page.IndexedDb` |
-| Service workers | `Page.ServiceWorkers` (list registrations, unregister, start, stop) |
-| Network | `Page.EmulateNetworkConditionsAsync` (offline, latency, throughput), `NetworkPresets` |
-| Performance | `Page.SetCpuThrottlingRateAsync`, `GetPerformanceMetricsAsync`, `Page.Tracing` |
-| Accessibility | `Page.Accessibility.SnapshotAsync`, `Locator.AccessibleRoleAsync`, `AccessibleNameAsync` |
-| Coverage | `Page.Coverage` (JavaScript and CSS usage) |
-| Security | `Page.AddVirtualAuthenticatorAsync` (WebAuthn) |
-| Memory | `Page.HeapProfiler` (GC, heap snapshots, sampling), `HeapProfiler.SummarizeSnapshot` |
-| Devices | `Page.Devices` (geolocation, device orientation, sensors, Bluetooth adapter) |
+| Assertions | `Assertions.Expect(locator or page)` with `Not`, auto-retry until timeout; `SoftAssertions` |
+| Capture | `Page.ScreenshotAsync` (full page, clip, mask, JPEG), `Locator.ScreenshotAsync`, `Page.PdfAsync`, video via `RecordVideoDir` |
+| Network | `RouteAsync` on a page or context (fulfill, continue, abort, fallback, fetch), request/response events and waits, WebSocket frames, `StartHar`, `RouteFromHarAsync`, `SetOfflineAsync`, `EmulateNetworkConditionsAsync` with `NetworkPresets` |
+| API testing | `Playwright.ApiRequest.NewContextAsync`, `BrowserContext.ApiRequest` (shares cookies) |
+| Cookies and storage | `AddCookiesAsync`, `CookiesAsync`, `ClearCookiesAsync`, `StorageStateAsync`, `Page.LocalStorage`, `SessionStorage`, `IndexedDb`, `CacheStorage`, `SiteStorage` |
+| Permissions and dialogs | `GrantPermissionsAsync`, `ClearPermissionsAsync`, `DialogOpened`, `ConsoleMessageReceived`, `PageError` |
+| Emulation and time | `EmulateMediaAsync`, `SetViewportSizeAsync`, `SetCpuThrottlingRateAsync`, `BrowserContext.Clock` |
+| Devices | `Page.Devices` (geolocation, orientation, sensors, Bluetooth adapter), `Page.AddVirtualAuthenticatorAsync` (WebAuthn) |
+| PWA and web platform | `Page.ServiceWorkers` (push and sync events too), `GetManifestAsync`, `GetInstallabilityErrorsAsync`, `FedCm`, `WebAudio`, `Animations`, `Locator.AutofillAsync` |
+| Audits | `Page.Accessibility` (`SnapshotAsync`, `AuditAsync`), `WebVitals`, `PerformanceBudget`, `Security` (certificates, CSP, mixed content, cookies), `Css`, `DomBreakpoints` |
+| Profiling | `Page.Tracing` (raw Chrome trace), `CpuProfiler`, `HeapProfiler` (snapshots, leak detection), `Coverage`, `GetPerformanceMetricsAsync` |
+| Authoring | `BrowserContext.Tracing` (HTML trace viewer), `StartRecordingAsync` (writes C#), `Page.PickLocatorAsync`, `Locator.SuggestAsync` |
+| Raw protocol | `BrowserContext.NewCDPSessionAsync`, `Browser.NewBrowserCDPSessionAsync` |
 | Chrome built-in AI | `ChromeBuiltInModel` (availability, prompts, sessions, download progress) |
+
+Routing and downloads, for example:
+
+```csharp
+using TNagy.Webwright;
+
+await using var playwright = await Playwright.CreateAsync();
+await using var browser = await playwright.Chromium.LaunchAsync();
+await using var context = await browser.NewContextAsync();
+await context.Tracing.StartAsync();
+var page = await context.NewPageAsync();
+
+await page.RouteAsync("**/report", route => route.FulfillAsync(new RouteFulfillOptions
+{
+    ContentType = "text/html",
+    Body = "<a download='report.txt' href='data:text/plain,hello'>Save</a>",
+}));
+await page.GotoAsync("https://app.test/report");
+var download = await page.RunAndWaitForDownloadAsync(() => page.GetByRole("link").ClickAsync());
+await download.SaveAsAsync("report.txt");
+
+await context.Tracing.StopAsync("trace.html");
+```
+
+## MSTest helpers
+
+`TNagy.Webwright.MSTest` is a separate project with three base classes: `BrowserTest` (one browser per
+test class), `ContextTest` (a context per test; on failure it attaches screenshots and a trace) and
+`PageTest` (a page per test).
+
+```csharp
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using TNagy.Webwright.MSTest;
+
+[TestClass]
+public sealed class HomeTests : PageTest
+{
+    [TestMethod]
+    public async Task HasATitle()
+    {
+        await Page.SetContentAsync("<title>Home</title>");
+        await Expect(Page).ToHaveTitleAsync("Home");
+    }
+}
+```
+
+Override `LaunchOptions`, `ContextOptions`, `TraceOnFailure` (on by default) or
+`DownloadChromeIfMissing` (off by default, Chrome only).
+
+## Changes from the previous version
+
+- `GotoAsync` and `ReloadAsync` return the document's `Response?` (null when nothing was requested).
+- `GoBackAsync` and `GoForwardAsync` return `HistoryNavigation(Navigated, Response)`, not `bool`.
+- `EvaluateAsync` and `EvaluateHandleAsync` call the expression when it evaluates to a function.
+- `Locator.EvaluateAsync<T>` is now `(function, CancellationToken)` or
+  `(function, arg, timeout, CancellationToken)`. **A call that passed a timeout as the second
+  argument still compiles, but the number is now passed to the function as `arg`.**
+- `GetByRole` skips elements hidden from assistive technology unless `IncludeHidden` is set, and
+  roles and accessible names are computed more closely to the specifications, so some locators match
+  differently.
+- CSS and text locators reach into open shadow roots. XPath does not.
+- Contexts accept downloads by default (`AcceptDownloads`), into a temporary directory that is
+  deleted when the context closes.
+
+## Sensitive output
+
+Treat these files like credentials, and check them before sharing or attaching them to CI results:
+
+- **Traces** (`BrowserContext.Tracing`, and the MSTest helpers on failure) hold page content,
+  screenshots, DOM snapshots, URLs, console messages and request and response headers, including
+  cookies and `Authorization`. Values filled into password fields and request and response bodies are
+  left out; a secret that a page shows, logs or puts in a URL is not.
+- **HAR files** hold headers, cookies, request bodies (login forms included) and, unless
+  `OmitContent` is set, response bodies.
+- **Storage state files** hold cookies and local storage, which usually means a signed-in session.
+- **Recorded code** contains what was typed, except into password, one-time code and card fields.
+- **Videos, screenshots, heap snapshots and Chrome traces** contain whatever the page held.
+
+## Persistent and connected browsers
+
+These can hold your own data. `ClearCookiesAsync`, `SiteStorage.ClearAsync` and the other storage
+methods act on it for real. While connected, dialogs in the open tabs are dismissed unless you
+handle `DialogOpened`. `ConnectOverCDPOptions.AcceptDownloads` is off by default: turning it on
+sends your own downloads in that browser to a temporary directory **that is deleted when you
+disconnect**. A persistent context accepts downloads by default, with the same deletion on close.
+
+## Environment variables
+
+| Variable | Effect |
+| --- | --- |
+| `WEBWRIGHT_CHROME` | Chrome or Chromium executable to use |
+| `WEBWRIGHT_EDGE` | Edge executable for the `msedge` channels |
+| `WEBWRIGHT_CACHE` | Where `ChromeInstaller` keeps downloads |
+| `WEBWRIGHT_PASSWORD` | Read by code that the recorder writes for password fields |
+| `WEBWRIGHT_DOWNLOAD_CHROME` | Tests only: `1` lets the test run download Chrome if none is installed |
+| `WEBWRIGHT_ALLOW_MODEL_DOWNLOAD` | Tests only: `1` enables the model download test |
 
 ## Chrome's built-in AI model
 
-`Sharpwright.Ai.ChromeBuiltInModel` calls Chrome's Prompt API (the global `LanguageModel`)
+`TNagy.Webwright.Ai.ChromeBuiltInModel` calls Chrome's Prompt API (the global `LanguageModel`)
 directly from C#. The model is Chrome's on-device model; this library does not ship it.
 
 Two rules keep this safe:
@@ -68,39 +199,54 @@ the API from C# avoids pulling in an ASP.NET dependency.
 
 ## Known gaps
 
-Things Playwright offers that Sharpwright does not (yet):
-
-- Network request interception and mocking (`route`)
-- Frames
-- File uploads (`setInputFiles`) and downloads
-- PDF generation
-- Storage state save and restore
-- Browsers other than Chrome. Firefox and WebKit are not supported.
-
-Things specific to the CDP surface:
-
+- Firefox and WebKit are not supported. Device presets emulate screen, touch and user agent in
+  Chromium only.
+- xUnit and NUnit helpers are not provided.
+- Casting (the Cast protocol domain) is not implemented.
+- Shared workers are not exposed.
+- In cross-site iframes, `Page.Css` and `Page.DomBreakpoints` do not work. Trace DOM snapshots and
+  the accessibility audit cover the main document only.
+- `Clock` does not affect workers or CSS animations.
+- Videos are Motion JPEG AVI files, and traces use TNagy.Webwright's own HTML format, not Playwright's
+  `trace.zip`.
+- Page-level routes do not apply to popups or service workers; use context routes for those.
+  Requests a service worker answers from its own cache are not intercepted.
+- `StorageStateAsync` leaves out `sessionStorage`.
 - WebUSB and Web MIDI have no CDP domain, so they cannot be emulated.
 - `BluetoothEmulation` is missing from some Chrome builds. Those tests are marked inconclusive.
-- Heap snapshot summaries parse the whole file in memory.
+- Heap snapshot summaries and comparisons parse whole files in memory.
+
+### Not verified
+
+The library has been developed and tested on macOS with an installed Google Chrome. These have not
+been tried:
+
+- A real Microsoft Edge. The test that launches it is inconclusive when Edge is absent.
+- A real Chrome for Testing download. `ChromeInstaller` is tested against a local server with fake
+  archives.
+- Windows and Linux.
+- The values of the device presets, which were written from memory and not checked against the
+  devices.
 
 ## Running the tests
 
 ```bash
-dotnet test tests/Sharpwright.Tests/Sharpwright.Tests.csproj
+dotnet test tests/TNagy.Webwright.Tests/TNagy.Webwright.Tests.csproj
 ```
 
 The tests use MSTest and run one at a time. Browser-dependent tests need Chrome and mark
-themselves inconclusive when it is missing. A full run takes several minutes.
+themselves inconclusive when it is missing. A full run takes several minutes. Per-test time limits are set in `test.runsettings` (two minutes per test).
 
-Tests that depend on Chrome's built-in model skip (inconclusive) unless the model is
-`available` on the machine. The download-progress test downloads several gigabytes, so it runs only when
-`SHARPWRIGHT_ALLOW_MODEL_DOWNLOAD=1` is set.
+The built-in AI model tests are currently `[Ignore]`d because they are very slow. The
+download-progress test among them downloads several gigabytes and also needs
+`WEBWRIGHT_ALLOW_MODEL_DOWNLOAD=1`.
 
 ## Project layout
 
-- `src/Sharpwright`: the library
-- `src/Sharpwright/Internal`: CDP transport, process control, in-page JavaScript engine
-- `tests/Sharpwright.Tests`: unit and integration tests, with a local test server
+- `src/TNagy.Webwright`: the library
+- `src/TNagy.Webwright/Internal`: CDP transport, process control, in-page JavaScript engine
+- `src/TNagy.Webwright.MSTest`: MSTest base classes
+- `tests/TNagy.Webwright.Tests`: unit and integration tests, with local test servers
 
 ## License
 

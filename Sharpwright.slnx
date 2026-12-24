@@ -1,8 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/Sharpwright/Sharpwright.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/Sharpwright.Tests/Sharpwright.Tests.csproj" />
-  </Folder>
-</Solution>

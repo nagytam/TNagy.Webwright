@@ -1,0 +1,211 @@
+using System.Text;
+using System.Text.Json;
+using TNagy.Webwright.Internal;
+using TNagy.Webwright.Internal.Cdp;
+
+namespace TNagy.Webwright;
+
+/// <summary>
+/// A request made by a page, popup, frame or worker. See <see cref="TNagy.Webwright.Page.Request"/>.
+/// Each hop of a redirect chain is its own request.
+/// </summary>
+public sealed class Request
+{
+    private readonly Func<double> _timeout;
+
+    internal Request(string id, Func<double> timeout)
+    {
+        Id = id;
+        _timeout = timeout;
+    }
+
+    public string Url { get; internal init; } = string.Empty;
+
+    public string Method { get; internal init; } = "GET";
+
+    /// <summary>
+    /// The headers as the page composed them, with case-insensitive names. Headers the network stack adds, such as
+    /// Cookie, are only in <see cref="AllHeadersAsync"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Headers { get; internal init; } = HttpHeaders.Empty;
+
+    /// <summary>The request body as text, or null.</summary>
+    public string? PostData => PostDataBytes is { } bytes ? Encoding.UTF8.GetString(bytes) : null;
+
+    /// <summary>The request body, or null.</summary>
+    public byte[]? PostDataBytes { get; internal set; }
+
+    /// <summary>Lower case, for example "document", "stylesheet", "image", "script", "xhr", "fetch", "websocket" or "other".</summary>
+    public string ResourceType { get; internal init; } = "other";
+
+    /// <summary>Whether this request navigates a frame.</summary>
+    public bool IsNavigationRequest { get; internal init; }
+
+    /// <summary>The page the request belongs to; null for requests of service workers.</summary>
+    public Page? Page { get; internal init; }
+
+    /// <summary>The frame that made or is navigated by the request, when the browser says.</summary>
+    public Frame? Frame => InitialFrame ?? (FrameId is { } id ? Page?.FindFrame(id) : null);
+
+    /// <summary>The service worker that made the request, or null.</summary>
+    public Worker? ServiceWorker { get; internal init; }
+
+    /// <summary>The request that was redirected to this one.</summary>
+    public Request? RedirectedFrom { get; internal init; }
+
+    /// <summary>The request this one was redirected to.</summary>
+    public Request? RedirectedTo { get; internal set; }
+
+    /// <summary>The network error, such as "net::ERR_FAILED", once the request has failed.</summary>
+    public string? Failure { get; internal set; }
+
+    /// <summary>The response, once one has arrived.</summary>
+    public Response? Response { get; internal set; }
+
+    /// <summary>Waits for the response. Null when the request failed without one.</summary>
+    public Task<Response?> ResponseAsync(CancellationToken cancellationToken = default) =>
+        ResponseSource.Task.WaitAsync(TimeSpan.FromMilliseconds(_timeout()), cancellationToken);
+
+    /// <summary>Waits for the request to end, then returns every header that was sent.</summary>
+    public async Task<IReadOnlyDictionary<string, string>> AllHeadersAsync(CancellationToken cancellationToken = default)
+    {
+        await WaitForEndAsync(cancellationToken).ConfigureAwait(false);
+        return CurrentHeaders;
+    }
+
+    /// <summary>Deserializes a JSON request body.</summary>
+    public T? PostDataJson<T>() => PostData is { } data ? JsonSerializer.Deserialize<T>(data, Json.Options) : default;
+
+    internal string Id { get; }
+
+    internal string? FrameId { get; init; }
+
+    internal Frame? InitialFrame { get; init; }
+
+    /// <summary>The session that reported the request, and the one that reported its end; the body lives in one of them.</summary>
+    internal CdpSession? Session { get; init; }
+
+    internal CdpSession? EndSession { get; set; }
+
+    internal Dictionary<string, string>? ExtraHeaders { get; set; }
+
+    internal Dictionary<string, string>? ExtraResponseHeaders { get; set; }
+
+    /// <summary>Seconds since the Unix epoch.</summary>
+    internal double WallTime { get; init; }
+
+    /// <summary>Monotonic seconds, comparable with <see cref="EndTimestamp"/>.</summary>
+    internal double Timestamp { get; init; }
+
+    internal double EndTimestamp { get; set; }
+
+    internal IReadOnlyDictionary<string, string> CurrentHeaders =>
+        ExtraHeaders is { } extra ? HttpHeaders.Merge(Headers, extra) : Headers;
+
+    internal TaskCompletionSource<Response?> ResponseSource { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Completes with the error text, or null when the request succeeded.</summary>
+    internal TaskCompletionSource<string?> EndSource { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    internal Task<string?> WaitForEndAsync(CancellationToken cancellationToken) =>
+        EndSource.Task.WaitAsync(TimeSpan.FromMilliseconds(_timeout()), cancellationToken);
+
+    public override string ToString() => $"{Method} {Url}";
+}
+
+/// <summary>The response to a <see cref="TNagy.Webwright.Request"/>.</summary>
+public sealed class Response
+{
+    private byte[]? _body;
+
+    internal Response(Request request) => Request = request;
+
+    public Request Request { get; }
+
+    public string Url { get; internal init; } = string.Empty;
+
+    public int Status { get; internal init; }
+
+    public string StatusText { get; internal init; } = string.Empty;
+
+    /// <summary>Whether the status is 200-299 (or 0, as for file URLs).</summary>
+    public bool Ok => Status is 0 or (>= 200 and <= 299);
+
+    /// <summary>Headers with case-insensitive names. Several values of one header are joined with a newline.</summary>
+    public IReadOnlyDictionary<string, string> Headers { get; internal init; } = HttpHeaders.Empty;
+
+    public Frame? Frame => Request.Frame;
+
+    /// <summary>Whether a service worker produced the response.</summary>
+    public bool FromServiceWorker { get; internal init; }
+
+    /// <summary>Whether the response came from the memory or disk cache.</summary>
+    public bool FromCache { get; internal set; }
+
+    public string MimeType { get; internal init; } = string.Empty;
+
+    internal string HttpVersion { get; init; } = "HTTP/1.1";
+
+    internal string? RemoteAddress { get; init; }
+
+    internal JsonElement? Timing { get; init; }
+
+    internal bool IsRedirect => Status is >= 300 and <= 399 && Status != 304;
+
+    /// <summary>Every header received, Set-Cookie included. Waits for the request to end.</summary>
+    public async Task<IReadOnlyDictionary<string, string>> AllHeadersAsync(CancellationToken cancellationToken = default)
+    {
+        await Request.WaitForEndAsync(cancellationToken).ConfigureAwait(false);
+        return CurrentHeaders;
+    }
+
+    internal IReadOnlyDictionary<string, string> CurrentHeaders =>
+        Request.ExtraResponseHeaders is { } extra ? HttpHeaders.Merge(Headers, extra) : Headers;
+
+    /// <summary>Waits until the body has been received. Returns the network error, or null on success.</summary>
+    public Task<string?> FinishedAsync(CancellationToken cancellationToken = default) => Request.WaitForEndAsync(cancellationToken);
+
+    /// <summary>
+    /// The decoded body. Text bodies are returned as UTF-8. Chrome discards bodies when the page navigates away,
+    /// so read them before that.
+    /// </summary>
+    public async Task<byte[]> BodyAsync(CancellationToken cancellationToken = default)
+    {
+        if (_body is { } cached)
+        {
+            return cached;
+        }
+
+        if (IsRedirect)
+        {
+            throw new WebwrightException($"A redirect response has no body: {Url}");
+        }
+
+        if (await FinishedAsync(cancellationToken).ConfigureAwait(false) is { } failure)
+        {
+            throw new WebwrightException($"The body of {Url} is unavailable: {failure}");
+        }
+
+        var first = Request.EndSession ?? Request.Session!;
+        JsonElement result;
+        try
+        {
+            result = await first.SendAsync("Network.getResponseBody", new { requestId = Request.Id }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (CdpException) when (Request.Session is { } other && other != first)
+        {
+            result = await other.SendAsync("Network.getResponseBody", new { requestId = Request.Id }, cancellationToken).ConfigureAwait(false);
+        }
+
+        var body = result.GetProperty("body").GetString() ?? string.Empty;
+        return _body = result.GetProperty("base64Encoded").GetBoolean() ? Convert.FromBase64String(body) : Encoding.UTF8.GetBytes(body);
+    }
+
+    public async Task<string> TextAsync(CancellationToken cancellationToken = default) =>
+        Encoding.UTF8.GetString(await BodyAsync(cancellationToken).ConfigureAwait(false));
+
+    public async Task<T?> JsonAsync<T>(CancellationToken cancellationToken = default) =>
+        JsonSerializer.Deserialize<T>(await BodyAsync(cancellationToken).ConfigureAwait(false), Json.Options);
+
+    public override string ToString() => $"{Status} {Url}";
+}

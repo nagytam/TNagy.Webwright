@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <!-- Limits in milliseconds, so that a hung browser fails the run instead of stalling it. -->
+  <MSTest>
+    <TestTimeout>120000</TestTimeout>
+    <TestInitializeTimeout>60000</TestInitializeTimeout>
+    <TestCleanupTimeout>60000</TestCleanupTimeout>
+    <ClassInitializeTimeout>60000</ClassInitializeTimeout>
+    <ClassCleanupTimeout>60000</ClassCleanupTimeout>
+    <!-- Long enough for the opt-in Chrome download. -->
+    <AssemblyInitializeTimeout>900000</AssemblyInitializeTimeout>
+    <AssemblyCleanupTimeout>60000</AssemblyCleanupTimeout>
+  </MSTest>
+</RunSettings>

@@ -1,0 +1,352 @@
+using System.Text.RegularExpressions;
+
+namespace TNagy.Webwright;
+
+/// <summary>Mouse buttons.</summary>
+public enum MouseButton
+{
+    Left,
+    Middle,
+    Right,
+}
+
+/// <summary>Keyboard modifier bit flags, as used by the Chrome DevTools Protocol.</summary>
+[Flags]
+public enum KeyModifiers
+{
+    None = 0,
+    Alt = 1,
+    Control = 2,
+    Meta = 4,
+    Shift = 8,
+}
+
+/// <summary>Lifecycle point a navigation waits for before returning.</summary>
+public enum WaitUntilState
+{
+    /// <summary>Return as soon as the new document has been committed.</summary>
+    Commit,
+    /// <summary>Wait for DOMContentLoaded.</summary>
+    DOMContentLoaded,
+    /// <summary>Wait for the load event (default).</summary>
+    Load,
+    /// <summary>Wait until the page has been quiet for a while.</summary>
+    NetworkIdle,
+}
+
+/// <summary>The state a locator must reach for <see cref="Locator.WaitForAsync"/> to return.</summary>
+public enum WaitForState
+{
+    /// <summary>Present in the DOM.</summary>
+    Attached,
+    /// <summary>Removed from the DOM.</summary>
+    Detached,
+    /// <summary>Present and rendered.</summary>
+    Visible,
+    /// <summary>Not rendered, or not present.</summary>
+    Hidden,
+}
+
+/// <summary>A viewport size in CSS pixels.</summary>
+public sealed record ViewportSize(int Width, int Height);
+
+/// <summary>Options for <see cref="BrowserType.LaunchAsync"/>.</summary>
+public sealed class BrowserTypeLaunchOptions
+{
+    /// <summary>Run without a visible window. Defaults to true.</summary>
+    public bool Headless { get; set; } = true;
+
+    /// <summary>Path to the Chrome/Chromium executable. When null, the library searches well-known locations and WEBWRIGHT_CHROME.</summary>
+    public string? ExecutablePath { get; set; }
+
+    /// <summary>
+    /// Which installed browser to use: "chrome", "msedge", "msedge-beta", "msedge-dev" or "msedge-canary".
+    /// When null, Chrome or Chromium is preferred and other Chromium-based browsers are the fallback.
+    /// Ignored when <see cref="ExecutablePath"/> is set.
+    /// </summary>
+    public string? Channel { get; set; }
+
+    /// <summary>
+    /// Proxy for the whole browser. A context with its own <see cref="BrowserNewContextOptions.Proxy"/> uses that instead.
+    /// </summary>
+    public ProxySettings? Proxy { get; set; }
+
+    /// <summary>
+    /// Replaces the cameras and microphones with fake ones, so that <c>getUserMedia</c> works without hardware and
+    /// without showing the machine's own devices to pages.
+    /// </summary>
+    public FakeMediaOptions? FakeMedia { get; set; }
+
+    /// <summary>Extra command-line switches passed to the browser.</summary>
+    public IList<string> Args { get; } = new List<string>();
+
+    /// <summary>Maximum time in milliseconds to wait for the browser to start. Defaults to 30 seconds.</summary>
+    public double Timeout { get; set; } = 30_000;
+
+    /// <summary>Keep the Chromium sandbox enabled. Set to false when running as root in a container.</summary>
+    public bool ChromiumSandbox { get; set; } = true;
+}
+
+/// <summary>Fake camera and microphone, see <see cref="BrowserTypeLaunchOptions.FakeMedia"/>.</summary>
+public sealed class FakeMediaOptions
+{
+    /// <summary>A .y4m or .mjpeg file the camera plays in a loop. Null shows Chrome's test pattern.</summary>
+    public string? VideoPath { get; set; }
+
+    /// <summary>
+    /// A .wav file the microphone plays in a loop. Null gives Chrome's test beep. Reading it turns off the sandbox
+    /// of the browser's audio service.
+    /// </summary>
+    public string? AudioPath { get; set; }
+
+    /// <summary>
+    /// Allow pages to use the fake devices without a permission prompt. Set to false to control access with
+    /// <see cref="BrowserContext.GrantPermissionsAsync"/> ("camera", "microphone").
+    /// </summary>
+    public bool AutoAccept { get; set; } = true;
+}
+
+/// <summary>Base options for element actions.</summary>
+public class ActionOptions
+{
+    /// <summary>Maximum time in milliseconds to wait for the action to become possible. Null uses the page default.</summary>
+    public double? Timeout { get; set; }
+
+    /// <summary>Skip actionability checks (visibility, enabled state, hit testing).</summary>
+    public bool Force { get; set; }
+}
+
+/// <summary>Options for <see cref="Locator.ClickAsync"/> and <see cref="Page.ClickAsync"/>.</summary>
+public sealed class ClickOptions : ActionOptions
+{
+    public MouseButton Button { get; set; } = MouseButton.Left;
+
+    /// <summary>1 for a click, 2 for a double click.</summary>
+    public int ClickCount { get; set; } = 1;
+
+    /// <summary>Modifier keys held during the click.</summary>
+    public KeyModifiers Modifiers { get; set; } = KeyModifiers.None;
+
+    /// <summary>Where to click, relative to the top left corner of the element's padding box. Defaults to the center.</summary>
+    public Position? Position { get; set; }
+
+    /// <summary>Wait until the element is actionable, but do not click it.</summary>
+    public bool Trial { get; set; }
+}
+
+/// <summary>A point relative to an element, in CSS pixels.</summary>
+public sealed record Position(double X, double Y);
+
+/// <summary>Options for <see cref="Locator.DragToAsync"/> and <see cref="Page.DragAndDropAsync"/>.</summary>
+public sealed class DragOptions : ActionOptions
+{
+    /// <summary>Where to press on the source element. Defaults to the center.</summary>
+    public Position? SourcePosition { get; set; }
+
+    /// <summary>Where to drop on the target element. Defaults to the center.</summary>
+    public Position? TargetPosition { get; set; }
+
+    /// <summary>Number of mouse move events between the source and the target.</summary>
+    public int Steps { get; set; } = 1;
+
+    /// <summary>Wait until both elements are actionable, but do not drag.</summary>
+    public bool Trial { get; set; }
+}
+
+/// <summary>Options for typing.</summary>
+public sealed class TypeOptions : ActionOptions
+{
+    /// <summary>Delay in milliseconds between key presses.</summary>
+    public double Delay { get; set; }
+}
+
+/// <summary>Options for <see cref="Page.GotoAsync"/>, reload and history navigation.</summary>
+public sealed class GotoOptions
+{
+    public WaitUntilState WaitUntil { get; set; } = WaitUntilState.Load;
+
+    public double? Timeout { get; set; }
+}
+
+/// <summary>Options for <see cref="Locator.WaitForAsync"/> and <see cref="Page.WaitForSelectorAsync"/>.</summary>
+public sealed class WaitForOptions
+{
+    public WaitForState State { get; set; } = WaitForState.Visible;
+
+    public double? Timeout { get; set; }
+}
+
+/// <summary>Options for <see cref="Page.WaitForFunctionAsync"/>.</summary>
+public sealed class WaitForFunctionOptions
+{
+    public double? Timeout { get; set; }
+
+    /// <summary>Milliseconds between evaluations.</summary>
+    public double PollingInterval { get; set; } = 100;
+}
+
+/// <summary>The image format of a screenshot.</summary>
+public enum ScreenshotType
+{
+    Png,
+    Jpeg,
+}
+
+/// <summary>What happens to CSS animations and transitions during a screenshot.</summary>
+public enum ScreenshotAnimations
+{
+    /// <summary>They keep running.</summary>
+    Allow,
+    /// <summary>Finite ones are finished; infinite ones are rewound and restarted afterwards.</summary>
+    Disabled,
+}
+
+/// <summary>Options for screenshots.</summary>
+public sealed class ScreenshotOptions
+{
+    /// <summary>Capture the whole scrollable page instead of the viewport.</summary>
+    public bool FullPage { get; set; }
+
+    /// <summary>When set, the image is also written to this path.</summary>
+    public string? Path { get; set; }
+
+    /// <summary>PNG or JPEG. Null takes it from the extension of <see cref="Path"/>, else PNG.</summary>
+    public ScreenshotType? Type { get; set; }
+
+    /// <summary>JPEG quality from 0 to 100. Defaults to 80.</summary>
+    public int? Quality { get; set; }
+
+    /// <summary>The area to capture, relative to the viewport, or to the document with <see cref="FullPage"/>.</summary>
+    public BoundingBox? Clip { get; set; }
+
+    /// <summary>Elements to paint over with <see cref="MaskColor"/>.</summary>
+    public IReadOnlyList<Locator>? Mask { get; set; }
+
+    /// <summary>A CSS color. Defaults to magenta.</summary>
+    public string MaskColor { get; set; } = "#FF00FF";
+
+    /// <summary>Leaves the default white background transparent. PNG only.</summary>
+    public bool OmitBackground { get; set; }
+
+    public ScreenshotAnimations Animations { get; set; }
+
+    /// <summary>Maximum time in milliseconds. Null uses the page default.</summary>
+    public double? Timeout { get; set; }
+}
+
+/// <summary>Page margins of a PDF, as lengths such as "1cm", "0.5in", "10mm" or "20px".</summary>
+public sealed record PdfMargin(string? Top = null, string? Right = null, string? Bottom = null, string? Left = null);
+
+/// <summary>Options for <see cref="Page.PdfAsync"/>.</summary>
+public sealed class PdfOptions
+{
+    /// <summary>When set, the PDF is also written to this path.</summary>
+    public string? Path { get; set; }
+
+    /// <summary>Paper format such as "A4" or "Letter". Takes precedence over <see cref="Width"/> and <see cref="Height"/>.</summary>
+    public string? Format { get; set; }
+
+    /// <summary>Paper width as a length; Letter by default.</summary>
+    public string? Width { get; set; }
+
+    /// <summary>Paper height as a length.</summary>
+    public string? Height { get; set; }
+
+    public PdfMargin? Margin { get; set; }
+
+    public bool Landscape { get; set; }
+
+    /// <summary>Print background colors and images.</summary>
+    public bool PrintBackground { get; set; }
+
+    /// <summary>From 0.1 to 2.</summary>
+    public double Scale { get; set; } = 1;
+
+    /// <summary>Such as "1-5, 8". All pages when null.</summary>
+    public string? PageRanges { get; set; }
+
+    public bool DisplayHeaderFooter { get; set; }
+
+    /// <summary>HTML for the header. Elements with class date, title, url, pageNumber or totalPages are filled in.</summary>
+    public string? HeaderTemplate { get; set; }
+
+    /// <inheritdoc cref="HeaderTemplate"/>
+    public string? FooterTemplate { get; set; }
+
+    /// <summary>Lets the CSS <c>@page</c> size win over the paper size given here.</summary>
+    public bool PreferCssPageSize { get; set; }
+
+    /// <summary>Produces a tagged (accessible) PDF.</summary>
+    public bool Tagged { get; set; }
+
+    /// <summary>Adds a document outline made from the headings.</summary>
+    public bool Outline { get; set; }
+}
+
+/// <summary>Conditions for <see cref="Locator.Filter"/>. Every condition that is set must hold.</summary>
+public sealed class FilterOptions
+{
+    /// <summary>Text the element must contain (case-insensitive substring).</summary>
+    public string? HasText { get; set; }
+
+    /// <summary>Expression the element's normalized text must match.</summary>
+    public Regex? HasTextRegex { get; set; }
+
+    /// <summary>Text the element must not contain.</summary>
+    public string? HasNotText { get; set; }
+
+    /// <summary>Expression the element's normalized text must not match.</summary>
+    public Regex? HasNotTextRegex { get; set; }
+
+    /// <summary>A locator that must match something inside the element.</summary>
+    public Locator? Has { get; set; }
+
+    /// <summary>A locator that must match nothing inside the element.</summary>
+    public Locator? HasNot { get; set; }
+}
+
+/// <summary>Options for <see cref="Locator"/> role queries.</summary>
+public sealed class GetByRoleOptions
+{
+    /// <summary>Accessible name to match (substring by default).</summary>
+    public string? Name { get; set; }
+
+    /// <summary>Require an exact, case-sensitive match of <see cref="Name"/>.</summary>
+    public bool Exact { get; set; }
+
+    /// <summary>Expression the accessible name must match. Takes precedence over <see cref="Name"/>.</summary>
+    public Regex? NameRegex { get; set; }
+
+    /// <summary>Also match elements hidden from assistive technology (display: none, visibility: hidden, aria-hidden).</summary>
+    public bool IncludeHidden { get; set; }
+}
+
+/// <summary>A bounding box in CSS pixels, relative to the viewport.</summary>
+public sealed record BoundingBox(double X, double Y, double Width, double Height);
+
+/// <summary>A browser cookie. Set <see cref="Url"/> or <see cref="Domain"/> when adding cookies.</summary>
+public sealed class Cookie
+{
+    public required string Name { get; set; }
+
+    public required string Value { get; set; }
+
+    public string? Url { get; set; }
+
+    public string? Domain { get; set; }
+
+    public string? Path { get; set; }
+
+    /// <summary>Expiry as seconds since the Unix epoch. -1 or null for session cookies.</summary>
+    public double? Expires { get; set; }
+
+    public bool? HttpOnly { get; set; }
+
+    public bool? Secure { get; set; }
+
+    /// <summary>"Strict", "Lax" or "None".</summary>
+    public string? SameSite { get; set; }
+}
+
+/// <summary>A message written to the page's console by <c>console.log</c> and friends.</summary>
+public sealed record ConsoleMessage(string Type, string Text);
