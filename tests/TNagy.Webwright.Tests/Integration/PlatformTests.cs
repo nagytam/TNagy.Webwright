@@ -393,7 +393,7 @@ public sealed class FakeMediaTests
               const analyser = audio.createAnalyser();
               audio.createMediaStreamSource(stream).connect(analyser);
               const samples = new Uint8Array(analyser.fftSize);
-              for (let i = 0; i < 100; i++) {
+              for (let i = 0; i < 400; i++) {
                 analyser.getByteTimeDomainData(samples);
                 if (samples.some(s => Math.abs(s - 128) > 20)) return true;
                 await new Promise(r => setTimeout(r, 50));

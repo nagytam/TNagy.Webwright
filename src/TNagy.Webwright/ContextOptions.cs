@@ -102,7 +102,11 @@ public class BrowserNewContextOptions
     /// <summary>IANA time zone such as "Europe/Berlin".</summary>
     public string? TimezoneId { get; set; }
 
-    public ColorScheme ColorScheme { get; set; }
+    /// <summary>
+    /// Defaults to light, so that results do not depend on the theme of the machine. Use
+    /// <see cref="Webwright.ColorScheme.NoOverride"/> to follow the system.
+    /// </summary>
+    public ColorScheme ColorScheme { get; set; } = ColorScheme.Light;
 
     public ReducedMotion ReducedMotion { get; set; }
 

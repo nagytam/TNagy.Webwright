@@ -152,17 +152,20 @@ internal sealed class CdpConnection : IAsyncDisposable
             var sessionId = root.TryGetProperty("sessionId", out var s) ? s.GetString() : null;
             var parameters = root.TryGetProperty("params", out var p) ? p.Clone() : EmptyObject;
             var evt = new CdpEvent(sessionId, method, parameters);
-            foreach (var handler in EventReceived?.GetInvocationList() ?? Array.Empty<Delegate>())
+            RunWithoutInlining(() =>
             {
-                try
+                foreach (var handler in EventReceived?.GetInvocationList() ?? Array.Empty<Delegate>())
                 {
-                    ((Action<CdpEvent>)handler)(evt);
+                    try
+                    {
+                        ((Action<CdpEvent>)handler)(evt);
+                    }
+                    catch (Exception)
+                    {
+                        // A faulty subscriber must neither stop the receive loop nor starve the other subscribers.
+                    }
                 }
-                catch (Exception)
-                {
-                    // A faulty subscriber must neither stop the receive loop nor starve the other subscribers.
-                }
-            }
+            });
         }
     }
 
@@ -183,12 +186,35 @@ internal sealed class CdpConnection : IAsyncDisposable
 
         try
         {
-            Closed?.Invoke();
+            RunWithoutInlining(() => Closed?.Invoke());
         }
         catch (Exception)
         {
             // Ignore subscriber failures during shutdown.
         }
+    }
+
+    /// <summary>
+    /// Raises events so that code awaiting something an event handler completes does not resume on this thread.
+    /// If it did, and then blocked (as test runners may), no further replies would be read. The runtime does not
+    /// resume awaiting code inline on a thread that has a synchronization context of its own.
+    /// </summary>
+    private static void RunWithoutInlining(Action raise)
+    {
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new EventSynchronizationContext());
+        try
+        {
+            raise();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    private sealed class EventSynchronizationContext : SynchronizationContext
+    {
     }
 
     public async ValueTask DisposeAsync()

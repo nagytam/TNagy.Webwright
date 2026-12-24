@@ -146,6 +146,8 @@ Override `LaunchOptions`, `ContextOptions`, `TraceOnFailure` (on by default) or
   roles and accessible names are computed more closely to the specifications, so some locators match
   differently.
 - CSS and text locators reach into open shadow roots. XPath does not.
+- Contexts default to a light color scheme, whatever the machine uses. Set `ColorScheme` to
+  `ColorScheme.NoOverride` to follow the system.
 - Contexts accept downloads by default (`AcceptDownloads`), into a temporary directory that is
   deleted when the context closes.
 

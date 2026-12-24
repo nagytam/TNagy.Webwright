@@ -23,6 +23,30 @@ public class CdpConnectionTests
     private static int IdOf(string sent) => JsonDocument.Parse(sent).RootElement.GetProperty("id").GetInt32();
 
     [TestMethod]
+    public async Task CodeAwaitingAnEvent_DoesNotResumeOnTheReceivingThread()
+    {
+        await using var connection = new CdpConnection(new FakeTransport());
+        var raised = new TaskCompletionSource();
+        connection.EventReceived += _ => raised.TrySetResult();
+        var dispatching = false;
+        var dispatchThread = 0;
+
+        async Task<bool> ResumedInsideDispatchAsync()
+        {
+            await raised.Task.ConfigureAwait(false);
+            return Volatile.Read(ref dispatching) && Environment.CurrentManagedThreadId == dispatchThread;
+        }
+
+        var waiting = ResumedInsideDispatchAsync();
+        dispatchThread = Environment.CurrentManagedThreadId;
+        Volatile.Write(ref dispatching, true);
+        connection.Dispatch("""{"method":"Test.event"}""");
+        Volatile.Write(ref dispatching, false);
+
+        Assert.IsFalse(await waiting);
+    }
+
+    [TestMethod]
     public async Task SendAsync_SerializesMethodParamsAndOmitsNullSessionId()
     {
         var pending = _connection.SendAsync("Browser.getVersion", new { foo = 1 }, null);

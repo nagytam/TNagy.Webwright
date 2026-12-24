@@ -113,7 +113,7 @@ public sealed class BrowserType
             var transport = await WebSocketTransport.ConnectAsync(webSocketUrl, timeout.Token, options.Headers).ConfigureAwait(false);
             connection = new CdpConnection(transport);
             browser = new Browser(connection, null, ownsUserDataDir: false);
-            await browser.InitializeAsync(timeout.Token, new BrowserNewContextOptions { ViewportSize = null }).ConfigureAwait(false);
+            await browser.InitializeAsync(timeout.Token, new BrowserNewContextOptions { ViewportSize = null, ColorScheme = ColorScheme.NoOverride }).ConfigureAwait(false);
             if (options.AcceptDownloads)
             {
                 await browser.Contexts[0].ConfigureDownloadsAsync(timeout.Token).ConfigureAwait(false);
