@@ -21,6 +21,7 @@ public sealed partial class BrowserContext : IAsyncDisposable
         InitializeEmulation();
     }
 
+    /// <summary>The browser the context belongs to.</summary>
     public Browser Browser { get; }
 
     /// <summary>Controls the time the context's pages see.</summary>
@@ -38,6 +39,7 @@ public sealed partial class BrowserContext : IAsyncDisposable
     /// <summary>Default timeout in milliseconds for actions and navigations in pages of this context.</summary>
     public double DefaultTimeout { get; private set; } = 30_000;
 
+    /// <summary>The open pages, popups included.</summary>
     public IReadOnlyList<Page> Pages
     {
         get
@@ -49,6 +51,7 @@ public sealed partial class BrowserContext : IAsyncDisposable
         }
     }
 
+    /// <summary>Sets <see cref="DefaultTimeout"/>, in milliseconds.</summary>
     public void SetDefaultTimeout(double milliseconds) => DefaultTimeout = milliseconds;
 
     /// <summary>Opens a new page (tab) in this context.</summary>
@@ -114,6 +117,7 @@ public sealed partial class BrowserContext : IAsyncDisposable
             cancellationToken);
     }
 
+    /// <summary>Deletes every cookie of the context.</summary>
     public Task ClearCookiesAsync(CancellationToken cancellationToken = default) =>
         Browser.Connection.SendAsync("Storage.clearCookies", new { browserContextId = Id }, null, cancellationToken);
 
@@ -179,6 +183,7 @@ public sealed partial class BrowserContext : IAsyncDisposable
         }
     }
 
+    /// <summary>Like <see cref="CloseAsync"/>.</summary>
     public ValueTask DisposeAsync() => new(CloseAsync());
 
     internal ValueTask DisposeApiRequestAsync() => _apiRequest?.DisposeAsync() ?? ValueTask.CompletedTask;

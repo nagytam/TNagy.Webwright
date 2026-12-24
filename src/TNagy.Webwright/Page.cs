@@ -63,15 +63,19 @@ public sealed partial class Page : ILocatorScope
     /// <summary>Raised when the page opens a window or tab, once it has committed its first document.</summary>
     public event Action<Page>? Popup;
 
+    /// <summary>The context the page belongs to.</summary>
     public BrowserContext Context { get; }
 
     /// <summary>The page that opened this one, or null when it was not opened by a page or the opener is closed.</summary>
     public Page? Opener => _opener is { IsClosed: false } opener ? opener : null;
 
+    /// <summary>Whether the page's renderer has crashed.</summary>
     public bool IsCrashed { get; private set; }
 
+    /// <summary>The page's keyboard.</summary>
     public Keyboard Keyboard { get; }
 
+    /// <summary>The page's mouse.</summary>
     public Mouse Mouse { get; }
 
     /// <summary>Records raw Chrome traces of this page.</summary>
@@ -110,6 +114,7 @@ public sealed partial class Page : ILocatorScope
     /// <summary>The URL of the main frame as last reported by the browser.</summary>
     public string Url { get; private set; } = "about:blank";
 
+    /// <summary>Whether the page has closed.</summary>
     public bool IsClosed
     {
         get
@@ -127,6 +132,7 @@ public sealed partial class Page : ILocatorScope
 
     internal string TargetId { get; }
 
+    /// <summary>Sets <see cref="DefaultTimeout"/>, in milliseconds.</summary>
     public void SetDefaultTimeout(double milliseconds) => DefaultTimeout = milliseconds;
 
     // paused: false for a page that was running before the library attached to it.
@@ -354,6 +360,7 @@ public sealed partial class Page : ILocatorScope
 
     // ----- Content and evaluation -----
 
+    /// <summary>The title of the document.</summary>
     public async Task<string> TitleAsync(CancellationToken cancellationToken = default) =>
         await EvaluateAsync<string>("document.title", cancellationToken).ConfigureAwait(false) ?? string.Empty;
 
@@ -405,76 +412,103 @@ public sealed partial class Page : ILocatorScope
     /// <summary>Creates a locator from a selector: CSS by default, or <c>css=</c>, <c>xpath=</c> (or a path starting with <c>//</c>), <c>text=</c>.</summary>
     public Locator Locator(string selector) => new(this, [LocatorStep.ParseSelector(selector)]);
 
+    /// <inheritdoc/>
     public Locator GetByText(string text, bool exact = false) => Root().GetByText(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByText(Regex text) => Root().GetByText(text);
 
+    /// <inheritdoc/>
     public Locator GetByRole(string role, GetByRoleOptions? options = null) => Root().GetByRole(role, options);
 
+    /// <inheritdoc/>
     public Locator GetByLabel(string text, bool exact = false) => Root().GetByLabel(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByLabel(Regex text) => Root().GetByLabel(text);
 
+    /// <inheritdoc/>
     public Locator GetByPlaceholder(string text, bool exact = false) => Root().GetByPlaceholder(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByPlaceholder(Regex text) => Root().GetByPlaceholder(text);
 
+    /// <inheritdoc/>
     public Locator GetByAltText(string text, bool exact = false) => Root().GetByAltText(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByAltText(Regex text) => Root().GetByAltText(text);
 
+    /// <inheritdoc/>
     public Locator GetByTestId(string testId) => Root().GetByTestId(testId);
 
+    /// <inheritdoc/>
     public Locator GetByTestId(Regex testId) => Root().GetByTestId(testId);
 
+    /// <inheritdoc/>
     public Locator GetByTitle(string text, bool exact = false) => Root().GetByTitle(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByTitle(Regex text) => Root().GetByTitle(text);
 
     /// <summary>Drags the element matching <paramref name="source"/> onto the one matching <paramref name="target"/>.</summary>
     public Task DragAndDropAsync(string source, string target, DragOptions? options = null, CancellationToken cancellationToken = default) =>
         Locator(source).DragToAsync(Locator(target), options, cancellationToken);
 
+    /// <inheritdoc cref="Locator.DispatchEventAsync"/>
     public Task DispatchEventAsync(string selector, string type, object? eventInit = null, double? timeout = null, CancellationToken cancellationToken = default) =>
         Locator(selector).DispatchEventAsync(type, eventInit, timeout, cancellationToken);
 
     // Convenience shortcuts that delegate to a CSS locator, mirroring Playwright's page.click(selector) family.
 
+    /// <summary>Short for <c>Locator(selector).ClickAsync</c>.</summary>
     public Task ClickAsync(string selector, ClickOptions? options = null, CancellationToken cancellationToken = default) =>
         Locator(selector).ClickAsync(options, cancellationToken);
 
+    /// <summary>Short for <c>Locator(selector).FillAsync</c>.</summary>
     public Task FillAsync(string selector, string value, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
         Locator(selector).FillAsync(value, options, cancellationToken);
 
+    /// <summary>Short for <c>Locator(selector).TypeAsync</c>.</summary>
     public Task TypeAsync(string selector, string text, TypeOptions? options = null, CancellationToken cancellationToken = default) =>
         Locator(selector).TypeAsync(text, options, cancellationToken);
 
+    /// <summary>Short for <c>Locator(selector).PressAsync</c>.</summary>
     public Task PressAsync(string selector, string key, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
         Locator(selector).PressAsync(key, options, cancellationToken);
 
+    /// <summary>Short for <c>Locator(selector).HoverAsync</c>.</summary>
     public Task HoverAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
         Locator(selector).HoverAsync(options, cancellationToken);
 
+    /// <summary>Short for <c>Locator(selector).CheckAsync</c>.</summary>
     public Task CheckAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
         Locator(selector).CheckAsync(options, cancellationToken);
 
+    /// <summary>Short for <c>Locator(selector).UncheckAsync</c>.</summary>
     public Task UncheckAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
         Locator(selector).UncheckAsync(options, cancellationToken);
 
+    /// <summary>Short for <c>Locator(selector).SelectOptionAsync</c>.</summary>
     public Task<IReadOnlyList<string>> SelectOptionAsync(string selector, params string[] values) => Locator(selector).SelectOptionAsync(values);
 
+    /// <summary>Short for <c>Locator(selector).SelectOptionAsync</c>.</summary>
     public Task<IReadOnlyList<string>> SelectOptionAsync(string selector, string[] values, CancellationToken cancellationToken) =>
         Locator(selector).SelectOptionAsync(values, null, cancellationToken);
 
+    /// <summary>Short for <c>Locator(selector).TextContentAsync</c>.</summary>
     public Task<string?> TextContentAsync(string selector, CancellationToken cancellationToken = default) =>
         Locator(selector).TextContentAsync(null, cancellationToken);
 
+    /// <summary>Short for <c>Locator(selector).InnerTextAsync</c>.</summary>
     public Task<string?> InnerTextAsync(string selector, CancellationToken cancellationToken = default) =>
         Locator(selector).InnerTextAsync(null, cancellationToken);
 
+    /// <summary>Short for <c>Locator(selector).IsVisibleAsync</c>.</summary>
     public Task<bool> IsVisibleAsync(string selector, CancellationToken cancellationToken = default) =>
         Locator(selector).IsVisibleAsync(cancellationToken);
 
+    /// <summary>Short for <c>Locator(selector).WaitForAsync</c>.</summary>
     public Task WaitForSelectorAsync(string selector, WaitForOptions? options = null, CancellationToken cancellationToken = default) =>
         Locator(selector).WaitForAsync(options, cancellationToken);
 
@@ -538,6 +572,7 @@ public sealed partial class Page : ILocatorScope
 
     // ----- Lifecycle -----
 
+    /// <summary>Closes the page. Safe to call more than once.</summary>
     public async Task CloseAsync(CancellationToken cancellationToken = default)
     {
         if (IsClosed)
@@ -584,6 +619,13 @@ public sealed partial class Page : ILocatorScope
         _firstNavigation.TrySetResult();
         CloseChildTargets();
         Network.Close();
+
+        // The browser may never answer what it is still working on. A crash has already said why.
+        if (!IsCrashed)
+        {
+            Session.Abort(command => new TargetClosedException($"Cannot complete \"{command}\": the page is closed."));
+        }
+
         Session.Dispose();
         _ = Video?.FinishAsync();
         Closed?.Invoke();

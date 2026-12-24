@@ -17,6 +17,7 @@ public sealed class Frame : ILocatorScope
         Session = session;
     }
 
+    /// <summary>The page the frame is in.</summary>
     public Page Page { get; }
 
     /// <summary>The frame's name attribute; empty when it has none.</summary>
@@ -32,11 +33,13 @@ public sealed class Frame : ILocatorScope
     /// <summary>Null for the main frame.</summary>
     public Frame? ParentFrame { get; internal set; }
 
+    /// <summary>The frames directly inside this one.</summary>
     public IReadOnlyList<Frame> ChildFrames => Page.ChildFramesOf(this);
 
     /// <summary>True once the frame has been removed from the page.</summary>
     public bool IsDetached { get; internal set; }
 
+    /// <summary>Whether this is the page's top frame.</summary>
     public bool IsMainFrame => ReferenceEquals(this, Page.MainFrame);
 
     internal string Id { get; }
@@ -57,30 +60,43 @@ public sealed class Frame : ILocatorScope
     /// <summary>Enters an iframe of this frame.</summary>
     public FrameLocator FrameLocator(string selector) => Locator(selector).ContentFrame;
 
+    /// <inheritdoc/>
     public Locator GetByText(string text, bool exact = false) => Root().GetByText(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByText(Regex text) => Root().GetByText(text);
 
+    /// <inheritdoc/>
     public Locator GetByRole(string role, GetByRoleOptions? options = null) => Root().GetByRole(role, options);
 
+    /// <inheritdoc/>
     public Locator GetByLabel(string text, bool exact = false) => Root().GetByLabel(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByLabel(Regex text) => Root().GetByLabel(text);
 
+    /// <inheritdoc/>
     public Locator GetByPlaceholder(string text, bool exact = false) => Root().GetByPlaceholder(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByPlaceholder(Regex text) => Root().GetByPlaceholder(text);
 
+    /// <inheritdoc/>
     public Locator GetByAltText(string text, bool exact = false) => Root().GetByAltText(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByAltText(Regex text) => Root().GetByAltText(text);
 
+    /// <inheritdoc/>
     public Locator GetByTestId(string testId) => Root().GetByTestId(testId);
 
+    /// <inheritdoc/>
     public Locator GetByTestId(Regex testId) => Root().GetByTestId(testId);
 
+    /// <inheritdoc/>
     public Locator GetByTitle(string text, bool exact = false) => Root().GetByTitle(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByTitle(Regex text) => Root().GetByTitle(text);
 
     private Locator Root() => new(Page, Array.Empty<LocatorStep>(), IsMainFrame ? null : this);
@@ -141,6 +157,7 @@ public sealed class Frame : ILocatorScope
     public Task WaitForLoadStateAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         WaitForFunctionAsync("document.readyState === 'complete'", timeout, cancellationToken);
 
+    /// <summary>The title of the document.</summary>
     public async Task<string> TitleAsync(CancellationToken cancellationToken = default) =>
         await EvaluateAsync<string>("document.title", cancellationToken).ConfigureAwait(false) ?? string.Empty;
 
@@ -214,6 +231,7 @@ public sealed class Frame : ILocatorScope
     private async Task<ElementHandle> AddTagAsync(string function, object argument, CancellationToken cancellationToken) =>
         (await EvaluateHandleAsync(function, argument, cancellationToken).ConfigureAwait(false)).AsElement()!;
 
+    /// <summary>A short description, for messages.</summary>
     public override string ToString() => IsMainFrame ? "main frame" : $"frame(\"{(Name.Length > 0 ? Name : Url)}\")";
 
     // ----- Protocol access -----

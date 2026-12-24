@@ -33,6 +33,7 @@ public sealed class Playwright : IAsyncDisposable
         }
     }
 
+    /// <summary>Closes every browser this instance launched or connected to.</summary>
     public async ValueTask DisposeAsync()
     {
         Browser[] browsers;

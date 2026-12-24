@@ -8,6 +8,7 @@ namespace TNagy.Webwright;
 /// <summary>Thrown when an assertion does not hold before its timeout.</summary>
 public sealed class AssertionException : WebwrightException
 {
+    /// <summary>Creates the exception with a description of what did not hold.</summary>
     public AssertionException(string message) : base(message) { }
 }
 
@@ -17,12 +18,14 @@ public static class Assertions
     /// <summary>Default timeout in milliseconds for assertions (Playwright's default is 5 seconds).</summary>
     public static double DefaultTimeout { get; set; } = 5_000;
 
+    /// <summary>Assertions about the located element; each retries until it holds or times out.</summary>
     public static LocatorAssertions Expect(Locator locator)
     {
         ArgumentNullException.ThrowIfNull(locator);
         return new LocatorAssertions(locator, negated: false, soft: null);
     }
 
+    /// <summary>Assertions about the page; each retries until it holds or times out.</summary>
     public static PageAssertions Expect(Page page)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -103,12 +106,14 @@ public sealed class SoftAssertions
         }
     }
 
+    /// <summary>Like <see cref="Assertions.Expect(Locator)"/>, recording a failure instead of throwing.</summary>
     public LocatorAssertions Expect(Locator locator)
     {
         ArgumentNullException.ThrowIfNull(locator);
         return new LocatorAssertions(locator, negated: false, this);
     }
 
+    /// <summary>Like <see cref="Assertions.Expect(Page)"/>, recording a failure instead of throwing.</summary>
     public PageAssertions Expect(Page page)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -154,6 +159,7 @@ public sealed class LocatorAssertions
 
     private string Name(string assertion) => $"expect({_locator}).{(_negated ? "not." : string.Empty)}{assertion}";
 
+    /// <summary>The element is visible.</summary>
     public Task ToBeVisibleAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify("toBeVisible()", timeout, async ct =>
         {
@@ -161,6 +167,7 @@ public sealed class LocatorAssertions
             return (state?.Visible ?? false, state is null ? "element not found" : state.Visible ? "visible" : "not visible");
         }, cancellationToken);
 
+    /// <summary>The element is not visible, or is not there.</summary>
     public Task ToBeHiddenAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify("toBeHidden()", timeout, async ct =>
         {
@@ -168,6 +175,7 @@ public sealed class LocatorAssertions
             return (state is null || !state.Visible, state is null ? "element not found" : state.Visible ? "visible" : "hidden");
         }, cancellationToken);
 
+    /// <summary>The element is in the document, visible or not.</summary>
     public Task ToBeAttachedAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify("toBeAttached()", timeout, async ct =>
         {
@@ -175,6 +183,7 @@ public sealed class LocatorAssertions
             return (count == 1, count == 0 ? "not attached" : $"attached ({count})");
         }, cancellationToken);
 
+    /// <summary>The element is enabled.</summary>
     public Task ToBeEnabledAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify("toBeEnabled()", timeout, async ct =>
         {
@@ -182,6 +191,7 @@ public sealed class LocatorAssertions
             return (state is null ? null : state.Enabled, state is null ? "element not found" : state.Enabled ? "enabled" : "disabled");
         }, cancellationToken);
 
+    /// <summary>The element is disabled.</summary>
     public Task ToBeDisabledAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify("toBeDisabled()", timeout, async ct =>
         {
@@ -189,6 +199,7 @@ public sealed class LocatorAssertions
             return (state is null ? null : !state.Enabled, state is null ? "element not found" : state.Enabled ? "enabled" : "disabled");
         }, cancellationToken);
 
+    /// <summary>The element is enabled and not read-only.</summary>
     public Task ToBeEditableAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify("toBeEditable()", timeout, async ct =>
         {
@@ -196,6 +207,7 @@ public sealed class LocatorAssertions
             return (state is null ? null : state.Editable, state is null ? "element not found" : state.Editable ? "editable" : "not editable");
         }, cancellationToken);
 
+    /// <summary>The checkbox or radio button is checked.</summary>
     public Task ToBeCheckedAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify("toBeChecked()", timeout, async ct =>
         {
@@ -203,18 +215,23 @@ public sealed class LocatorAssertions
             return (state is null ? null : state.Checked, state is null ? "element not found" : state.Checked ? "checked" : "not checked");
         }, cancellationToken);
 
+    /// <summary>The whole text of the element equals or matches this; runs of whitespace count as one space.</summary>
     public Task ToHaveTextAsync(string expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         ToHaveTextAsync(Assertions.Normalize(expected), timeout, actual => actual == Assertions.Normalize(expected), $"\"{expected}\"", cancellationToken);
 
+    /// <summary>The whole text of the element equals or matches this; runs of whitespace count as one space.</summary>
     public Task ToHaveTextAsync(Regex expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         ToHaveTextAsync(expected.ToString(), timeout, actual => expected.IsMatch(actual), expected.ToString(), cancellationToken);
 
+    /// <summary>The text of the element contains this; runs of whitespace count as one space.</summary>
     public Task ToContainTextAsync(string expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         ToContainTextInternalAsync(timeout, actual => actual.Contains(Assertions.Normalize(expected), StringComparison.Ordinal), $"\"{expected}\"", "toContainText", cancellationToken);
 
+    /// <summary>The text of the element contains this; runs of whitespace count as one space.</summary>
     public Task ToContainTextAsync(Regex expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         ToContainTextInternalAsync(timeout, actual => expected.IsMatch(actual), expected.ToString(), "toContainText", cancellationToken);
 
+    /// <summary>The value of the form control.</summary>
     public Task ToHaveValueAsync(string expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify($"toHaveValue(\"{expected}\")", timeout, async ct =>
         {
@@ -227,6 +244,7 @@ public sealed class LocatorAssertions
             return (state.Value == expected, $"\"{state.Value}\"");
         }, cancellationToken);
 
+    /// <summary>The value of the form control.</summary>
     public Task ToHaveValueAsync(Regex expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify($"toHaveValue({expected})", timeout, async ct =>
         {
@@ -239,6 +257,7 @@ public sealed class LocatorAssertions
             return (expected.IsMatch(state.Value ?? string.Empty), $"\"{state.Value}\"");
         }, cancellationToken);
 
+    /// <summary>The element has the attribute, with a value that equals or matches.</summary>
     public Task ToHaveAttributeAsync(string name, string expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify($"toHaveAttribute(\"{name}\", \"{expected}\")", timeout, async ct =>
         {
@@ -252,6 +271,7 @@ public sealed class LocatorAssertions
             return (actual == expected, actual is null ? "attribute missing" : $"\"{actual}\"");
         }, cancellationToken);
 
+    /// <summary>The element has the attribute, with a value that equals or matches.</summary>
     public Task ToHaveAttributeAsync(string name, Regex expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify($"toHaveAttribute(\"{name}\", {expected})", timeout, async ct =>
         {
@@ -277,6 +297,7 @@ public sealed class LocatorAssertions
             (string[]? actual) => actual is not null && actual.SequenceEqual(wanted, StringComparer.Ordinal));
     }
 
+    /// <summary>The locator matches this many elements.</summary>
     public Task ToHaveCountAsync(int expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify($"toHaveCount({expected})", timeout, async ct =>
         {
@@ -284,6 +305,7 @@ public sealed class LocatorAssertions
             return (count == expected, count.ToString());
         }, cancellationToken);
 
+    /// <summary>One of the element's classes is this one; it may have others.</summary>
     public Task ToHaveClassAsync(string expectedClass, double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify($"toHaveClass(\"{expectedClass}\")", timeout, async ct =>
         {
@@ -305,6 +327,7 @@ public sealed class LocatorAssertions
         return VerifyTexts($"toHaveText({DescribeList(wanted)})", timeout, actual => actual.SequenceEqual(wanted, StringComparer.Ordinal), cancellationToken);
     }
 
+    /// <summary>The locator matches as many elements as there are patterns, and their texts match them in order.</summary>
     public Task ToHaveTextAsync(IEnumerable<Regex> expected, double? timeout = null, CancellationToken cancellationToken = default)
     {
         var wanted = expected.ToArray();
@@ -324,6 +347,7 @@ public sealed class LocatorAssertions
             actual => ContainsInOrder(actual, wanted, (text, part) => text.Contains(part, StringComparison.Ordinal)), cancellationToken);
     }
 
+    /// <summary>Each pattern matches a different element's text, in the same order.</summary>
     public Task ToContainTextAsync(IEnumerable<Regex> expected, double? timeout = null, CancellationToken cancellationToken = default)
     {
         var wanted = expected.ToArray();
@@ -333,9 +357,11 @@ public sealed class LocatorAssertions
             actual => ContainsInOrder(actual, wanted, (text, pattern) => pattern.IsMatch(text)), cancellationToken);
     }
 
+    /// <summary>The id of the element.</summary>
     public Task ToHaveIdAsync(string expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         VerifyElement($"toHaveId(\"{expected}\")", timeout, cancellationToken, "function(){ return this.getAttribute('id') || ''; }", (string? id) => id == expected);
 
+    /// <summary>The id of the element.</summary>
     public Task ToHaveIdAsync(Regex expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         VerifyElement($"toHaveId({expected})", timeout, cancellationToken, "function(){ return this.getAttribute('id') || ''; }", (string? id) => expected.IsMatch(id ?? string.Empty));
 
@@ -343,6 +369,7 @@ public sealed class LocatorAssertions
     public Task ToHaveCSSAsync(string name, string expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         VerifyElement($"toHaveCSS(\"{name}\", \"{expected}\")", timeout, cancellationToken, CssFunction, (string? value) => value == expected, name);
 
+    /// <summary>The computed value of a CSS property matches.</summary>
     public Task ToHaveCSSAsync(string name, Regex expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         VerifyElement($"toHaveCSS(\"{name}\", {expected})", timeout, cancellationToken, CssFunction, (string? value) => expected.IsMatch(value ?? string.Empty), name);
 
@@ -531,8 +558,10 @@ public sealed class PageAssertions
         _soft = soft;
     }
 
+    /// <summary>The same assertions, expecting the opposite.</summary>
     public PageAssertions Not => new(_page, !_negated, _soft);
 
+    /// <summary>The title of the document equals or matches.</summary>
     public Task ToHaveTitleAsync(string expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify($"toHaveTitle(\"{expected}\")", timeout, async ct =>
         {
@@ -540,6 +569,7 @@ public sealed class PageAssertions
             return (title == expected, $"\"{title}\"");
         }, cancellationToken);
 
+    /// <summary>The title of the document equals or matches.</summary>
     public Task ToHaveTitleAsync(Regex expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify($"toHaveTitle({expected})", timeout, async ct =>
         {
@@ -547,9 +577,11 @@ public sealed class PageAssertions
             return (expected.IsMatch(title), $"\"{title}\"");
         }, cancellationToken);
 
+    /// <summary>The URL of the page equals or matches.</summary>
     public Task ToHaveURLAsync(string expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify($"toHaveURL(\"{expected}\")", timeout, _ => Task.FromResult<(bool?, string)>((_page.Url == _page.Context.ResolveUrl(expected), _page.Url)), cancellationToken);
 
+    /// <summary>The URL of the page equals or matches.</summary>
     public Task ToHaveURLAsync(Regex expected, double? timeout = null, CancellationToken cancellationToken = default) =>
         Verify($"toHaveURL({expected})", timeout, _ => Task.FromResult<(bool?, string)>((expected.IsMatch(_page.Url), _page.Url)), cancellationToken);
 

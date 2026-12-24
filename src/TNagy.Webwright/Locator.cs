@@ -28,6 +28,7 @@ public sealed partial class Locator : ILocatorScope
         _frame = frame;
     }
 
+    /// <summary>The page the locator searches.</summary>
     public Page Page { get; }
 
     /// <summary>The document inside this iframe element.</summary>
@@ -47,6 +48,7 @@ public sealed partial class Locator : ILocatorScope
     /// <summary>Finds elements inside the elements of this locator.</summary>
     public Locator Locate(string selector) => Chain(LocatorStep.ParseSelector(selector));
 
+    /// <inheritdoc/>
     public Locator GetByText(string text, bool exact = false) => Chain(new LocatorStep("text", text, Exact: exact));
 
     /// <summary>Elements whose whitespace-normalized text matches. The expression is evaluated by the page's JavaScript engine.</summary>
@@ -63,24 +65,34 @@ public sealed partial class Locator : ILocatorScope
             IncludeHidden = options?.IncludeHidden ?? false,
         });
 
+    /// <inheritdoc/>
     public Locator GetByLabel(string text, bool exact = false) => Chain(new LocatorStep("label", text, Exact: exact));
 
+    /// <inheritdoc/>
     public Locator GetByLabel(Regex text) => Chain(new LocatorStep("label") { Pattern = JsRegex.From(text) });
 
+    /// <inheritdoc/>
     public Locator GetByPlaceholder(string text, bool exact = false) => Chain(new LocatorStep("placeholder", text, Exact: exact));
 
+    /// <inheritdoc/>
     public Locator GetByPlaceholder(Regex text) => Chain(new LocatorStep("placeholder") { Pattern = JsRegex.From(text) });
 
+    /// <inheritdoc/>
     public Locator GetByAltText(string text, bool exact = false) => Chain(new LocatorStep("alt", text, Exact: exact));
 
+    /// <inheritdoc/>
     public Locator GetByAltText(Regex text) => Chain(new LocatorStep("alt") { Pattern = JsRegex.From(text) });
 
+    /// <inheritdoc/>
     public Locator GetByTestId(string testId) => Chain(new LocatorStep("testid", testId, Exact: true));
 
+    /// <inheritdoc/>
     public Locator GetByTestId(Regex testId) => Chain(new LocatorStep("testid") { Pattern = JsRegex.From(testId) });
 
+    /// <inheritdoc/>
     public Locator GetByTitle(string text, bool exact = false) => Chain(new LocatorStep("title", text, Exact: exact));
 
+    /// <inheritdoc/>
     public Locator GetByTitle(Regex text) => Chain(new LocatorStep("title") { Pattern = JsRegex.From(text) });
 
     /// <summary>Matches the first element of the current set.</summary>
@@ -160,6 +172,7 @@ public sealed partial class Locator : ILocatorScope
 
     private Locator Chain(params LocatorStep[] more) => new(Page, _steps.Concat(more).ToArray(), _frame);
 
+    /// <summary>A short description, for messages.</summary>
     public override string ToString() =>
         _element is not null ? "element handle" : "Locator(" + (_frame is null ? string.Empty : _frame + " >> ") + LocatorStep.Describe(_steps) + ")";
 
@@ -173,31 +186,39 @@ public sealed partial class Locator : ILocatorScope
         return count;
     }
 
+    /// <summary>The <c>textContent</c> of every matching element, right now. Does not wait.</summary>
     public Task<IReadOnlyList<string>> AllTextContentsAsync(CancellationToken cancellationToken = default) =>
         ValuesAsync("textContent", cancellationToken);
 
+    /// <summary>The <c>innerText</c> of every matching element, right now. Does not wait.</summary>
     public Task<IReadOnlyList<string>> AllInnerTextsAsync(CancellationToken cancellationToken = default) =>
         ValuesAsync("innerText", cancellationToken);
 
     // ----- Reads (auto-wait for attachment) -----
 
+    /// <summary>The <c>textContent</c> of the element, waiting for there to be one.</summary>
     public Task<string?> TextContentAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         ReadValueAsync("get text content", timeout, (el, ct) => el.CallValueAsync<string>("function(){ return this.textContent; }", ct), cancellationToken);
 
+    /// <summary>The rendered text of the element, waiting for there to be one.</summary>
     public Task<string?> InnerTextAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         ReadValueAsync("get inner text", timeout, (el, ct) => el.CallValueAsync<string>("function(){ return this.innerText; }", ct), cancellationToken);
 
+    /// <summary>The <c>innerHTML</c> of the element, waiting for there to be one.</summary>
     public Task<string?> InnerHTMLAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         ReadValueAsync("get inner HTML", timeout, (el, ct) => el.CallValueAsync<string>("function(){ return this.innerHTML; }", ct), cancellationToken);
 
+    /// <summary>The value of the form control, waiting for there to be one.</summary>
     public Task<string?> InputValueAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         ReadValueAsync("get input value", timeout, (el, ct) => el.CallValueAsync<string>(
             "function(){ if (!('value' in this)) throw new Error('Element does not have a value'); return this.value; }", ct), cancellationToken);
 
+    /// <summary>An attribute of the element, or null when it has none. Waits for the element.</summary>
     public Task<string?> GetAttributeAsync(string name, double? timeout = null, CancellationToken cancellationToken = default) =>
         ReadValueAsync("get attribute " + name, timeout, (el, ct) => el.CallValueAsync<string>(
             "function(n){ return this.getAttribute(n); }", ct, name), cancellationToken);
 
+    /// <summary>Where the visible element is, in CSS pixels of the page's viewport.</summary>
     public Task<BoundingBox?> BoundingBoxAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         PerformAsync("get bounding box", timeout, VisibleReadiness, async (el, ct) =>
         {
@@ -239,21 +260,27 @@ public sealed partial class Locator : ILocatorScope
     public async Task<bool> IsVisibleAsync(CancellationToken cancellationToken = default) =>
         (await InspectOrNullAsync(cancellationToken).ConfigureAwait(false))?.Visible ?? false;
 
+    /// <summary>True when the element is not visible or does not exist. Does not wait.</summary>
     public async Task<bool> IsHiddenAsync(CancellationToken cancellationToken = default) => !await IsVisibleAsync(cancellationToken).ConfigureAwait(false);
 
+    /// <summary>True when the element exists and is enabled. Does not wait.</summary>
     public async Task<bool> IsEnabledAsync(CancellationToken cancellationToken = default) =>
         (await InspectOrNullAsync(cancellationToken).ConfigureAwait(false))?.Enabled ?? false;
 
+    /// <summary>True when the element is disabled or does not exist. Does not wait.</summary>
     public async Task<bool> IsDisabledAsync(CancellationToken cancellationToken = default) => !await IsEnabledAsync(cancellationToken).ConfigureAwait(false);
 
+    /// <summary>True when the element exists, is enabled and is not read-only. Does not wait.</summary>
     public async Task<bool> IsEditableAsync(CancellationToken cancellationToken = default) =>
         (await InspectOrNullAsync(cancellationToken).ConfigureAwait(false))?.Editable ?? false;
 
+    /// <summary>Whether the checkbox or radio button is checked. Waits for the element.</summary>
     public Task<bool> IsCheckedAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         PerformAsync("check state", timeout, null, async (el, ct) => Attempt<bool>.Done((await el.InspectAsync(ct).ConfigureAwait(false)).Checked), cancellationToken);
 
     // ----- Actions (auto-wait for actionability) -----
 
+    /// <summary>Waits until the element can be clicked, then clicks its center.</summary>
     public async Task ClickAsync(ClickOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new ClickOptions();
@@ -274,6 +301,7 @@ public sealed partial class Locator : ILocatorScope
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Waits until the element can be clicked, then double-clicks it.</summary>
     public Task DblClickAsync(ActionOptions? options = null, CancellationToken cancellationToken = default)
     {
         var click = options as ClickOptions;
@@ -291,6 +319,7 @@ public sealed partial class Locator : ILocatorScope
             cancellationToken);
     }
 
+    /// <summary>Waits until the element can be hovered, then moves the mouse over it.</summary>
     public async Task HoverAsync(ActionOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new ActionOptions();
@@ -467,6 +496,7 @@ public sealed partial class Locator : ILocatorScope
         }, cancellationToken, tracedValue: value).ConfigureAwait(false);
     }
 
+    /// <summary>Empties the input or editable element.</summary>
     public Task ClearAsync(ActionOptions? options = null, CancellationToken cancellationToken = default) =>
         FillAsync(string.Empty, options, cancellationToken);
 
@@ -494,6 +524,7 @@ public sealed partial class Locator : ILocatorScope
         }, cancellationToken, tracedName: "press", tracedValue: key).ConfigureAwait(false);
     }
 
+    /// <summary>Gives the element keyboard focus.</summary>
     public Task FocusAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         PerformAsync("focus", timeout, null, async (el, ct) =>
         {
@@ -501,9 +532,11 @@ public sealed partial class Locator : ILocatorScope
             return Attempt<bool>.Done(true);
         }, cancellationToken);
 
+    /// <summary>Checks the checkbox or radio button, clicking it only when needed.</summary>
     public Task CheckAsync(ActionOptions? options = null, CancellationToken cancellationToken = default) =>
         SetCheckedAsync(true, options, cancellationToken);
 
+    /// <summary>Unchecks the checkbox, clicking it only when needed.</summary>
     public Task UncheckAsync(ActionOptions? options = null, CancellationToken cancellationToken = default) =>
         SetCheckedAsync(false, options, cancellationToken);
 
@@ -555,6 +588,7 @@ public sealed partial class Locator : ILocatorScope
         }, cancellationToken, tracedValue: string.Join(", ", values));
     }
 
+    /// <summary>Scrolls until the element is in the viewport.</summary>
     public Task ScrollIntoViewIfNeededAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         PerformAsync("scroll into view", timeout, null, async (el, ct) =>
         {

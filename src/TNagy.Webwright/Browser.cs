@@ -49,8 +49,10 @@ public sealed partial class Browser : IAsyncDisposable
     /// <summary>The browser product string, e.g. "Chrome/159.0.0.0".</summary>
     public string Version { get; private set; } = string.Empty;
 
+    /// <summary>False once the browser has closed or the connection to it was lost.</summary>
     public bool IsConnected => Volatile.Read(ref _closed) == 0 && Connection.IsOpen;
 
+    /// <summary>The open contexts.</summary>
     public IReadOnlyList<BrowserContext> Contexts
     {
         get
@@ -266,6 +268,7 @@ public sealed partial class Browser : IAsyncDisposable
         }
     }
 
+    /// <summary>Like <see cref="CloseAsync"/>.</summary>
     public ValueTask DisposeAsync() => new(CloseAsync());
 
     private void OnConnectionClosed()

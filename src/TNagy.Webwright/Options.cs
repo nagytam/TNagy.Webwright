@@ -5,8 +5,11 @@ namespace TNagy.Webwright;
 /// <summary>Mouse buttons.</summary>
 public enum MouseButton
 {
+    /// <summary>The primary button.</summary>
     Left,
+    /// <summary>The wheel button.</summary>
     Middle,
+    /// <summary>The secondary button.</summary>
     Right,
 }
 
@@ -14,10 +17,15 @@ public enum MouseButton
 [Flags]
 public enum KeyModifiers
 {
+    /// <summary>No modifier key.</summary>
     None = 0,
+    /// <summary>The Alt key.</summary>
     Alt = 1,
+    /// <summary>The Control key.</summary>
     Control = 2,
+    /// <summary>The Command or Windows key.</summary>
     Meta = 4,
+    /// <summary>The Shift key.</summary>
     Shift = 8,
 }
 
@@ -119,6 +127,7 @@ public class ActionOptions
 /// <summary>Options for <see cref="Locator.ClickAsync"/> and <see cref="Page.ClickAsync"/>.</summary>
 public sealed class ClickOptions : ActionOptions
 {
+    /// <summary>The mouse button. Left by default.</summary>
     public MouseButton Button { get; set; } = MouseButton.Left;
 
     /// <summary>1 for a click, 2 for a double click.</summary>
@@ -163,22 +172,27 @@ public sealed class TypeOptions : ActionOptions
 /// <summary>Options for <see cref="Page.GotoAsync"/>, reload and history navigation.</summary>
 public sealed class GotoOptions
 {
+    /// <summary>How far loading must get. The load event by default.</summary>
     public WaitUntilState WaitUntil { get; set; } = WaitUntilState.Load;
 
+    /// <summary>Milliseconds; null uses the default timeout.</summary>
     public double? Timeout { get; set; }
 }
 
 /// <summary>Options for <see cref="Locator.WaitForAsync"/> and <see cref="Page.WaitForSelectorAsync"/>.</summary>
 public sealed class WaitForOptions
 {
+    /// <summary>What to wait for. Visible by default.</summary>
     public WaitForState State { get; set; } = WaitForState.Visible;
 
+    /// <summary>Milliseconds; null uses the default timeout.</summary>
     public double? Timeout { get; set; }
 }
 
 /// <summary>Options for <see cref="Page.WaitForFunctionAsync"/>.</summary>
 public sealed class WaitForFunctionOptions
 {
+    /// <summary>Milliseconds; null uses the default timeout.</summary>
     public double? Timeout { get; set; }
 
     /// <summary>Milliseconds between evaluations.</summary>
@@ -188,7 +202,9 @@ public sealed class WaitForFunctionOptions
 /// <summary>The image format of a screenshot.</summary>
 public enum ScreenshotType
 {
+    /// <summary>PNG, lossless.</summary>
     Png,
+    /// <summary>JPEG.</summary>
     Jpeg,
 }
 
@@ -228,6 +244,7 @@ public sealed class ScreenshotOptions
     /// <summary>Leaves the default white background transparent. PNG only.</summary>
     public bool OmitBackground { get; set; }
 
+    /// <summary>Whether animations run during the capture.</summary>
     public ScreenshotAnimations Animations { get; set; }
 
     /// <summary>Maximum time in milliseconds. Null uses the page default.</summary>
@@ -252,8 +269,10 @@ public sealed class PdfOptions
     /// <summary>Paper height as a length.</summary>
     public string? Height { get; set; }
 
+    /// <summary>Page margins. Null keeps the browser's own.</summary>
     public PdfMargin? Margin { get; set; }
 
+    /// <summary>Print in landscape orientation.</summary>
     public bool Landscape { get; set; }
 
     /// <summary>Print background colors and images.</summary>
@@ -265,6 +284,7 @@ public sealed class PdfOptions
     /// <summary>Such as "1-5, 8". All pages when null.</summary>
     public string? PageRanges { get; set; }
 
+    /// <summary>Print the header and footer.</summary>
     public bool DisplayHeaderFooter { get; set; }
 
     /// <summary>HTML for the header. Elements with class date, title, url, pageNumber or totalPages are filled in.</summary>
@@ -327,21 +347,28 @@ public sealed record BoundingBox(double X, double Y, double Width, double Height
 /// <summary>A browser cookie. Set <see cref="Url"/> or <see cref="Domain"/> when adding cookies.</summary>
 public sealed class Cookie
 {
+    /// <summary>The cookie's name.</summary>
     public required string Name { get; set; }
 
+    /// <summary>The cookie's value.</summary>
     public required string Value { get; set; }
 
+    /// <summary>Set this, or <see cref="Domain"/> and <see cref="Path"/>, when adding a cookie.</summary>
     public string? Url { get; set; }
 
+    /// <summary>A leading dot includes subdomains; without it the cookie is for that host only.</summary>
     public string? Domain { get; set; }
 
+    /// <summary>The URL path the cookie is limited to.</summary>
     public string? Path { get; set; }
 
     /// <summary>Expiry as seconds since the Unix epoch. -1 or null for session cookies.</summary>
     public double? Expires { get; set; }
 
+    /// <summary>Hidden from scripts of the page.</summary>
     public bool? HttpOnly { get; set; }
 
+    /// <summary>Sent over HTTPS only.</summary>
     public bool? Secure { get; set; }
 
     /// <summary>"Strict", "Lax" or "None".</summary>

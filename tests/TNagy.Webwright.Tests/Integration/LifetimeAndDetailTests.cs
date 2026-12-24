@@ -219,4 +219,45 @@ public class LifetimeAndDetailTests : BrowserTestBase
         Assert.AreEqual("served", await response!.TextAsync());
         Assert.AreEqual("after", (await reported.Task.WaitAsync(TimeSpan.FromSeconds(10))).Exception.Message);
     }
+
+    // A command the browser gets while the tab is going away may never be answered.
+    [TestMethod]
+    public async Task CommandsOnAClosedPage_FailInsteadOfHanging()
+    {
+        for (var i = 0; i < 20; i++)
+        {
+            var page = await Context.NewPageAsync();
+            await page.CloseAsync();
+
+            await Assert.ThrowsAsync<TargetClosedException>(
+                () => page.EvaluateAsync<int>("1").WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+    }
+
+    [TestMethod]
+    public async Task ClosingAPage_EndsAnEvaluationThatIsStillRunning()
+    {
+        var running = Page.EvaluateAsync<int>("new Promise(() => {})");
+        await Page.EvaluateAsync<int>("0");
+
+        await Page.CloseAsync();
+
+        await Assert.ThrowsAsync<WebwrightException>(() => running.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [TestMethod]
+    public async Task AClickThatClosesThePage_Succeeds()
+    {
+        for (var i = 0; i < 20; i++)
+        {
+            var page = await Context.NewPageAsync();
+            await page.SetContentAsync("<button onclick='window.close()'>Close</button>");
+            var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            page.Closed += () => closed.TrySetResult();
+
+            await page.GetByRole("button").ClickAsync();
+
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
 }

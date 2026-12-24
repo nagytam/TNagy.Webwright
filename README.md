@@ -30,7 +30,7 @@ Launch options: `Headless` (default `true`), `ExecutablePath`, `Channel`, `Args`
 
 ## Examples
 
-[`samples/TNagy.Webwright.Samples`](samples/TNagy.Webwright.Samples/Examples.cs) holds runnable examples. They serve
+[`samples/TNagy.Webwright.Samples`](https://github.com/nagytam/TNagy.Webwright/blob/main/samples/TNagy.Webwright.Samples/Examples.cs) holds runnable examples. They serve
 their own pages, so they work offline, and the test suite runs each of them.
 
 ```bash
@@ -307,6 +307,9 @@ dotnet test tests/TNagy.Webwright.Tests/TNagy.Webwright.Tests.csproj
 The tests use MSTest and run one at a time. Browser-dependent tests need Chrome and mark
 themselves inconclusive when it is missing. A full run takes several minutes. Per-test time limits are set in `test.runsettings` (two minutes per test).
 
+GitHub Actions ([ci.yml](https://github.com/nagytam/TNagy.Webwright/blob/main/.github/workflows/ci.yml)) builds and tests
+pull requests on Linux, macOS and Windows.
+
 The built-in AI model tests are currently `[Ignore]`d because they are very slow. The
 download-progress test among them downloads several gigabytes and also needs
 `WEBWRIGHT_ALLOW_MODEL_DOWNLOAD=1`.
@@ -321,4 +324,4 @@ download-progress test among them downloads several gigabytes and also needs
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/nagytam/TNagy.Webwright/blob/main/LICENSE).
