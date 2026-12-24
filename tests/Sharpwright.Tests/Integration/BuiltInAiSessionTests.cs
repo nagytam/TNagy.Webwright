@@ -113,10 +113,16 @@ public class BuiltInAiSessionTests : BrowserTestBase
     [TestMethod]
     public async Task Download_ReportsProgressWhileTheModelIsDownloaded()
     {
+        // This downloads several gigabytes, so it runs only when explicitly requested.
+        if (Environment.GetEnvironmentVariable("SHARPWRIGHT_ALLOW_MODEL_DOWNLOAD") != "1")
+        {
+            Assert.Inconclusive("Set SHARPWRIGHT_ALLOW_MODEL_DOWNLOAD=1 to run the multi-gigabyte model download.");
+        }
+
         var state = await _model.AvailabilityAsync();
         if (state != "downloadable")
         {
-            Assert.Inconclusive($"Progress is reported only while the model downloads; it is '{state}' here. The multi-gigabyte download is not run in tests.");
+            Assert.Inconclusive($"Progress is reported only while the model downloads; it is '{state}' here.");
         }
 
         var reports = new List<double>();
