@@ -514,7 +514,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
 
     /// <summary>
     /// The ARIA snapshot of the element: one line per accessible node, with its role, name and states, children indented.
-    /// Use it to assert structure with <see cref="LocatorAssertions.ToMatchAriaSnapshotAsync"/>.
+    /// Use it to assert structure with <see cref="LocatorAssertions.ToMatchAriaSnapshotAsync(string, double?, CancellationToken)"/>.
     /// </summary>
     public Task<string> AriaSnapshotAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         PerformAsync("aria snapshot", timeout, null, async (el, ct) =>

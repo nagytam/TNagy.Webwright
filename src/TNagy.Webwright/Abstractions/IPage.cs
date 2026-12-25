@@ -93,4 +93,16 @@ public interface IPage
 
     /// <summary>Closes the page.</summary>
     Task CloseAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Elements by their ARIA role.</summary>
+    ILocator GetByRole(AriaRole role, GetByRoleOptions? options = null);
+
+    /// <summary>Elements by their label, with options.</summary>
+    ILocator GetByLabel(string text, GetByLabelOptions options);
+
+    /// <summary>Evaluates a JavaScript expression in the page and returns its JSON value.</summary>
+    Task<System.Text.Json.JsonElement?> EvaluateAsync(string expression, CancellationToken cancellationToken = default);
+
+    /// <summary>Evaluates a JavaScript function with an argument in the page and returns its JSON value.</summary>
+    Task<System.Text.Json.JsonElement?> EvaluateAsync(string expression, object? arg, CancellationToken cancellationToken = default);
 }

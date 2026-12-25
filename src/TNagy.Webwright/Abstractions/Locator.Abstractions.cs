@@ -29,4 +29,10 @@ public sealed partial class Locator
 
     async Task<IReadOnlyList<ILocator>> ILocator.AllAsync(CancellationToken cancellationToken) =>
         await AllAsync(cancellationToken).ConfigureAwait(false);
+
+    ILocator ILocator.Locator(string selector) => Locate(selector);
+
+    ILocator ILocator.GetByRole(AriaRole role, GetByRoleOptions? options) => GetByRole(role, options);
+
+    ILocator ILocator.GetByLabel(string text, GetByLabelOptions options) => GetByLabel(text, options);
 }

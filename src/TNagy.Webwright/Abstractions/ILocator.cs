@@ -123,4 +123,13 @@ public interface ILocator
 
     /// <summary>A PNG screenshot of the element.</summary>
     Task<byte[]> ScreenshotAsync(ScreenshotOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Finds elements inside the ones this locator matches, by CSS, XPath or text selector.</summary>
+    ILocator Locator(string selector);
+
+    /// <summary>Elements by their ARIA role, inside the ones this locator matches.</summary>
+    ILocator GetByRole(AriaRole role, GetByRoleOptions? options = null);
+
+    /// <summary>Elements by their label, with options, inside the ones this locator matches.</summary>
+    ILocator GetByLabel(string text, GetByLabelOptions options);
 }

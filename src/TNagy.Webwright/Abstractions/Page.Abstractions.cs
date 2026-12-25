@@ -26,4 +26,8 @@ public sealed partial class Page
     ILocator IPage.GetByTestId(string testId) => GetByTestId(testId);
 
     ILocator IPage.GetByTitle(string text, bool exact) => GetByTitle(text, exact);
+
+    ILocator IPage.GetByRole(AriaRole role, GetByRoleOptions? options) => GetByRole(role, options);
+
+    ILocator IPage.GetByLabel(string text, GetByLabelOptions options) => GetByLabel(text, options);
 }

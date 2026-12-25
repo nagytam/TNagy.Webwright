@@ -20,4 +20,8 @@ public sealed partial class Frame
     ILocator IFrame.GetByTestId(string testId) => GetByTestId(testId);
 
     ILocator IFrame.GetByTitle(string text, bool exact) => GetByTitle(text, exact);
+
+    ILocator IFrame.GetByRole(AriaRole role, GetByRoleOptions? options) => GetByRole(role, options);
+
+    ILocator IFrame.GetByLabel(string text, GetByLabelOptions options) => GetByLabel(text, options);
 }

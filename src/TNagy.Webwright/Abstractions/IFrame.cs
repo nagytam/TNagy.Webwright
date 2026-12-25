@@ -56,4 +56,16 @@ public interface IFrame
 
     /// <summary>Waits until this frame reaches the load state.</summary>
     Task WaitForLoadStateAsync(double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Elements by their ARIA role.</summary>
+    ILocator GetByRole(AriaRole role, GetByRoleOptions? options = null);
+
+    /// <summary>Elements by their label, with options.</summary>
+    ILocator GetByLabel(string text, GetByLabelOptions options);
+
+    /// <summary>Evaluates a JavaScript expression in this frame and returns its JSON value.</summary>
+    Task<System.Text.Json.JsonElement?> EvaluateAsync(string expression, CancellationToken cancellationToken = default);
+
+    /// <summary>Evaluates a JavaScript function with an argument in this frame and returns its JSON value.</summary>
+    Task<System.Text.Json.JsonElement?> EvaluateAsync(string expression, object? arg, CancellationToken cancellationToken = default);
 }
