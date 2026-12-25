@@ -67,6 +67,20 @@ public sealed class Mouse
     /// <summary>Moves to a point and clicks it (use <see cref="ClickOptions.ClickCount"/> = 2 for a double click).</summary>
     public async Task ClickAsync(double x, double y, ClickOptions? options = null, CancellationToken cancellationToken = default)
     {
+        var wasOpen = !_page.IsClosed;
+        try
+        {
+            await ClickInputAsync(x, y, options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TargetClosedException) when (wasOpen && _page.IsClosed)
+        {
+            // The click itself closed the page (for example a button that calls window.close()). Input that was
+            // still in flight when the page closed has nothing left to reach, so the click has succeeded.
+        }
+    }
+
+    private async Task ClickInputAsync(double x, double y, ClickOptions? options, CancellationToken cancellationToken)
+    {
         options ??= new ClickOptions();
         if (_buttons != 0 || IsDragging)
         {
