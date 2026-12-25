@@ -952,8 +952,17 @@ internal static class PageScript
       if (el.tagName !== 'SELECT') throw new Error('Element is not a <select> element');
       const options = Array.from(el.options);
       const wanted = values.map((v) => {
-        const option = options.find((o) => o.value === v) || options.find((o) => o.label === v);
-        if (!option) throw new Error('Option not found: ' + v);
+        let option;
+        if (typeof v === 'string') {
+          option = options.find((o) => o.value === v) || options.find((o) => o.label === v);
+        } else {
+          const matches = options.filter((o, i) =>
+            (v.value == null || o.value === v.value) &&
+            (v.label == null || o.label === v.label) &&
+            (v.index == null || i === v.index));
+          option = matches[0];
+        }
+        if (!option) throw new Error('Option not found: ' + (typeof v === 'string' ? v : JSON.stringify(v)));
         return option;
       });
       if (!el.multiple && wanted.length > 1) throw new Error('Select does not allow multiple values');

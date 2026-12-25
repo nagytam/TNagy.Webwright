@@ -164,6 +164,7 @@ public sealed partial class BrowserContext
                 Recorder?.OnPopup(page);
             }
 
+            await ApplyContextSocketRoutesAsync(page).ConfigureAwait(false);
             ready.TrySetResult(page);
             opener?.RaisePopup(page);
             EventWaiter.Raise(Page, page);

@@ -132,4 +132,13 @@ public interface ILocator
 
     /// <summary>Elements by their label, with options, inside the ones this locator matches.</summary>
     ILocator GetByLabel(string text, GetByLabelOptions options);
+
+    /// <summary>Selects the option of a select element matching this value, label or index. Returns the selected values.</summary>
+    Task<IReadOnlyList<string>> SelectOptionAsync(SelectOptionValue option, ActionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs a JavaScript function with the element as its argument and returns its JSON value.</summary>
+    Task<System.Text.Json.JsonElement?> EvaluateAsync(string functionDeclaration, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs a JavaScript function with the element and <paramref name="arg"/> and returns its JSON value.</summary>
+    Task<System.Text.Json.JsonElement?> EvaluateAsync(string functionDeclaration, object? arg, double? timeout = null, CancellationToken cancellationToken = default);
 }
