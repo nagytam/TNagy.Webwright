@@ -439,4 +439,46 @@ public interface IPage
 
     /// <inheritdoc cref="Page.PickLocatorAsync"/>
     Task<PickedLocator?> PickLocatorAsync(double timeout = 0, CancellationToken cancellationToken = default);
+
+    // Waits and shortcuts added with the Playwright-compatible surface.
+    Task WaitForTimeoutAsync(double timeout, CancellationToken cancellationToken = default);
+    Task PauseAsync(CancellationToken cancellationToken = default);
+    Task BringToFrontAsync(CancellationToken cancellationToken = default);
+    Task WaitForNavigationAsync(WaitUntilState waitUntil = WaitUntilState.Load, double? timeout = null, CancellationToken cancellationToken = default);
+    Task RunAndWaitForNavigationAsync(Func<Task> action, WaitUntilState waitUntil = WaitUntilState.Load, double? timeout = null, CancellationToken cancellationToken = default);
+    Task DblClickAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default);
+    Task TapAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default);
+    Task FocusAsync(string selector, double? timeout = null, CancellationToken cancellationToken = default);
+    Task SetCheckedAsync(string selector, bool checkedState, ActionOptions? options = null, CancellationToken cancellationToken = default);
+    Task<string?> GetAttributeAsync(string selector, string name, double? timeout = null, CancellationToken cancellationToken = default);
+    Task<string?> InnerHTMLAsync(string selector, double? timeout = null, CancellationToken cancellationToken = default);
+    Task<string?> InputValueAsync(string selector, double? timeout = null, CancellationToken cancellationToken = default);
+    Task<bool> IsCheckedAsync(string selector, double? timeout = null, CancellationToken cancellationToken = default);
+    Task<bool> IsEnabledAsync(string selector, CancellationToken cancellationToken = default);
+    Task<bool> IsDisabledAsync(string selector, CancellationToken cancellationToken = default);
+    Task<bool> IsEditableAsync(string selector, CancellationToken cancellationToken = default);
+    Task<bool> IsHiddenAsync(string selector, CancellationToken cancellationToken = default);
+    Task<ConsoleMessage> WaitForConsoleMessageAsync(Func<ConsoleMessage, bool>? predicate = null, double? timeout = null, CancellationToken cancellationToken = default);
+    Task<ConsoleMessage> RunAndWaitForConsoleMessageAsync(Func<Task> action, Func<ConsoleMessage, bool>? predicate = null, double? timeout = null, CancellationToken cancellationToken = default);
+    Task<Request> WaitForRequestFinishedAsync(Func<Request, bool>? predicate = null, double? timeout = null, CancellationToken cancellationToken = default);
+    Task<Request> RunAndWaitForRequestFinishedAsync(Func<Task> action, Func<Request, bool>? predicate = null, double? timeout = null, CancellationToken cancellationToken = default);
+    Task<ElementHandle?> QuerySelectorAsync(string selector, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ElementHandle>> QuerySelectorAllAsync(string selector, CancellationToken cancellationToken = default);
+    Task<Page?> OpenerAsync();
+    Task<string> AriaSnapshotAsync(CancellationToken cancellationToken = default);
+    Task RequestGCAsync(CancellationToken cancellationToken = default);
+    Task HideHighlightAsync(CancellationToken cancellationToken = default);
+    void SetDefaultNavigationTimeout(double milliseconds);
+    Task<IReadOnlyList<ConsoleMessage>> ConsoleMessagesAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<string>> PageErrorsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Request>> RequestsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Frames and annotations of this page. See <see cref="IScreencast"/>.</summary>
+    IScreencast Screencast { get; }
+
+    /// <summary>The WebMCP tools of the main frame.</summary>
+    IWebMCP Webmcp { get; }
+
+    /// <summary>The ARIA snapshot of the page as JSON.</summary>
+    Task<string> AriaSnapshotJSONAsync(PageAriaSnapshotJSONOptions? options = null, CancellationToken cancellationToken = default);
 }

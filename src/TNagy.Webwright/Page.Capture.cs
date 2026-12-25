@@ -43,6 +43,37 @@ public sealed partial class Page
     // Whether a trace started the screencast, which a video recording otherwise owns.
     private int _traceScreencast;
 
+    private global::TNagy.Webwright.Screencast? _screencast;
+
+    /// <summary>Frames and annotations for this page. See <see cref="IScreencast"/>.</summary>
+    public IScreencast Screencast => ScreencastOrCreate;
+
+    internal global::TNagy.Webwright.Screencast ScreencastOrCreate =>
+        _screencast ??= new global::TNagy.Webwright.Screencast(this);
+
+    /// <summary>Raised for every frame of the browser's screencast, with the JPEG data.</summary>
+    internal event Action<ScreencastFrame>? ScreencastFrameReceived;
+
+    internal void RaiseScreencastFrame(ScreencastFrame frame) => ScreencastFrameReceived?.Invoke(frame);
+
+    /// <summary>Builds a frame from the CDP event: the metadata gives the viewport and the time, in seconds.</summary>
+    private static ScreencastFrame ScreencastFrameOf(byte[] jpeg, System.Text.Json.JsonElement parameters)
+    {
+        var metadata = parameters.TryGetProperty("metadata", out var m) ? m : default;
+        double Number(string name) => metadata.ValueKind == System.Text.Json.JsonValueKind.Object
+            && metadata.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetDouble() : 0;
+        return new ScreencastFrame
+        {
+            Data = jpeg,
+            Timestamp = Number("timestamp") * 1000,
+            ViewportWidth = (int)Number("deviceWidth"),
+            ViewportHeight = (int)Number("deviceHeight"),
+        };
+    }
+
+    /// <summary>The WebMCP tools of the main frame. See <see cref="IWebMCP"/>.</summary>
+    public IWebMCP Webmcp => MainFrame.Webmcp;
+
     internal Task StartTraceScreencastAsync(CancellationToken cancellationToken) =>
         Video is null && Interlocked.Exchange(ref _traceScreencast, 1) == 0
             ? Session.SendAsync("Page.startScreencast", new { format = "jpeg", quality = 60, maxWidth = 800, maxHeight = 800 }, cancellationToken)

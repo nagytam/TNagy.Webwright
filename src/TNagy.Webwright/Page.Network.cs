@@ -170,7 +170,7 @@ public sealed partial class Page
     internal void RaiseWebSocket(WebSocket socket) => EventWaiter.RaiseEvent(WebSocket, this, socket);
 
     /// <summary>The response of the navigation with this loader id, once the events up to now have been raised.</summary>
-    private async Task<Response?> NavigationResponseAsync(string? loaderId, bool expected, CancellationToken cancellationToken)
+    internal async Task<Response?> NavigationResponseAsync(string? loaderId, bool expected, CancellationToken cancellationToken)
     {
         if (loaderId is null)
         {

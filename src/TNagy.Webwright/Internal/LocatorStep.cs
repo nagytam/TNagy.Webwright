@@ -26,6 +26,11 @@ internal sealed record LocatorStep(
 
     public bool IncludeHidden { get; init; }
 
+    /// <summary>The registered selector engine an "engine" step runs, and its script.</summary>
+    public string? Engine { get; init; }
+
+    public string? Source { get; init; }
+
     /// <summary>ARIA states a "role" step requires, as strings: "checked" -> "true", "level" -> "2".</summary>
     public IReadOnlyDictionary<string, string>? States { get; init; }
 
@@ -50,7 +55,7 @@ internal sealed record LocatorStep(
     /// "role=", chained with " &gt;&gt; ". After a part, the pseudo-classes ":visible", ":has-text(...)" and
     /// ":has-not-text(...)" narrow it further.
     /// </summary>
-    public static IReadOnlyList<LocatorStep> ParseChain(string selector)
+    public static IReadOnlyList<LocatorStep> ParseChain(string selector, IReadOnlyDictionary<string, string>? engines = null)
     {
         if (string.IsNullOrWhiteSpace(selector))
         {
@@ -60,7 +65,7 @@ internal sealed record LocatorStep(
         var steps = new List<LocatorStep>();
         foreach (var part in SplitChain(selector))
         {
-            steps.AddRange(ParsePart(part, selector));
+            steps.AddRange(ParsePart(part, selector, engines));
         }
 
         return steps;
@@ -120,7 +125,7 @@ internal sealed record LocatorStep(
         return parts;
     }
 
-    private static IEnumerable<LocatorStep> ParsePart(string part, string selector)
+    private static IEnumerable<LocatorStep> ParsePart(string part, string selector, IReadOnlyDictionary<string, string>? engines)
     {
         var text = part.Trim();
         var element = new StringBuilder();
@@ -169,12 +174,12 @@ internal sealed record LocatorStep(
             throw new ArgumentException($"\"{selector}\" has a part that selects no element.", nameof(selector));
         }
 
-        var steps = new List<LocatorStep> { ParseSingle(body) };
+        var steps = new List<LocatorStep> { ParseSingle(body, engines) };
         steps.AddRange(pseudo);
         return steps;
     }
 
-    private static LocatorStep ParseSingle(string body)
+    private static LocatorStep ParseSingle(string body, IReadOnlyDictionary<string, string>? engines)
     {
         if (body.StartsWith("role=", StringComparison.Ordinal))
         {
@@ -202,7 +207,30 @@ internal sealed record LocatorStep(
             return new LocatorStep("text", text);
         }
 
+        if (ParseEngine(body, engines) is { } engine)
+        {
+            return engine;
+        }
+
         return new LocatorStep("css", body.StartsWith("css=", StringComparison.Ordinal) ? body["css=".Length..] : body);
+    }
+
+    /// <summary>
+    /// "name=body" for a selector engine registered under <paramref name="name"/>. The engine's script travels with the
+    /// step, so the page can run it without the registry.
+    /// </summary>
+    private static LocatorStep? ParseEngine(string body, IReadOnlyDictionary<string, string>? engines)
+    {
+        var equals = body.IndexOf('=');
+        if (equals <= 0 || engines is null)
+        {
+            return null;
+        }
+
+        var name = body[..equals];
+        return engines.TryGetValue(name, out var script)
+            ? new LocatorStep("engine", body[(equals + 1)..]) { Engine = name, Source = script }
+            : null;
     }
 
     /// <summary>"role=button[name=\"Save\"][checked][level=2]": the role, then bracketed attributes.</summary>
@@ -319,6 +347,7 @@ internal sealed record LocatorStep(
         "xpath" => $"xpath={Value}",
         "text" => Pattern is null ? $"text=\"{Value}\"" : $"text={Pattern}",
         "visible" => Value == "false" ? "visible=false" : "visible",
+        "engine" => $"{Engine}={Value}",
         _ => Pattern is null ? $"{Kind}(\"{Value}\")" : $"{Kind}({Pattern})",
     };
 

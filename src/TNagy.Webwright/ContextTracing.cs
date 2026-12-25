@@ -53,6 +53,26 @@ public sealed class ContextTracing
         await Task.WhenAll(_context.Pages.Select(page => AttachAsync(page, session, cancellationToken))).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Starts a group of the operations that follow in the trace, until <see cref="GroupEndAsync"/> ends it. Groups
+    /// nest. The group is shown as one entry, named after <paramref name="name"/>.
+    /// </summary>
+    public Task<IAsyncDisposable> GroupAsync(string name, TracingGroupOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        var session = _session ?? throw new WebwrightException("Tracing has not been started.");
+        var group = session.BeginGroup(name, options?.Location?.ToString());
+        return Task.FromResult<IAsyncDisposable>(new GroupScope(session, group));
+    }
+
+    /// <summary>Ends the innermost group started with <see cref="GroupAsync"/>.</summary>
+    public Task GroupEndAsync(CancellationToken cancellationToken = default)
+    {
+        var session = _session ?? throw new WebwrightException("Tracing has not been started.");
+        session.EndGroup();
+        return Task.CompletedTask;
+    }
+
     /// <summary>Stops recording and writes the trace to <paramref name="path"/> (an .html file), or discards it when null.</summary>
     public async Task StopAsync(string? path = null, CancellationToken cancellationToken = default)
     {
@@ -126,6 +146,8 @@ public sealed class ContextTracing
 /// <summary>One recording in progress.</summary>
 internal sealed class TraceSession(ContextTracingOptions options)
 {
+    private readonly Stack<TraceAction> _groups = new();
+
     private const int MaxFrames = 1500;
     private const int MaxNetwork = 5000;
     private const int MaxConsole = 5000;
@@ -209,6 +231,54 @@ internal sealed class TraceSession(ContextTracingOptions options)
         catch (Exception ex) when (ex is WebwrightException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             // The page is closed or busy; the trace goes without this frame.
+        }
+    }
+
+    /// <summary>Opens a group: the operations that follow belong to it until it is ended.</summary>
+    public TraceAction BeginGroup(string name, string? location)
+    {
+        var group = new TraceAction { Name = "group", Target = name, Value = location, Start = Now };
+        lock (_sync)
+        {
+            _actions.Add(group);
+            _groups.Push(group);
+        }
+
+        return group;
+    }
+
+    /// <summary>Ends the innermost open group.</summary>
+    public void EndGroup()
+    {
+        lock (_sync)
+        {
+            if (_groups.Count == 0)
+            {
+                throw new WebwrightException("No trace group is open.");
+            }
+
+            _groups.Pop().End = Now;
+        }
+    }
+
+    /// <summary>Ends <paramref name="group"/> and any group opened inside it, if it is still open.</summary>
+    public void CloseGroup(TraceAction group)
+    {
+        lock (_sync)
+        {
+            if (!_groups.Contains(group))
+            {
+                return;
+            }
+
+            while (_groups.Pop() is var top)
+            {
+                top.End = Now;
+                if (ReferenceEquals(top, group))
+                {
+                    break;
+                }
+            }
         }
     }
 
@@ -343,4 +413,33 @@ internal static class Traced
             await body().ConfigureAwait(false);
             return true;
         });
+}
+
+/// <summary>Where a trace group was opened in the code.</summary>
+public sealed class Location
+{
+    public string? File { get; set; }
+
+    public int? Line { get; set; }
+
+    public int? Column { get; set; }
+
+    public override string ToString() => $"{File}:{Line ?? 0}:{Column ?? 0}";
+}
+
+/// <summary>Options for <see cref="ContextTracing.GroupAsync"/>.</summary>
+public sealed class TracingGroupOptions
+{
+    /// <summary>Shown for the group in the trace. Not filled in automatically.</summary>
+    public Location? Location { get; set; }
+}
+
+/// <summary>Ends a group when disposed, if it is still open.</summary>
+internal sealed class GroupScope(TraceSession session, TraceAction group) : IAsyncDisposable
+{
+    public ValueTask DisposeAsync()
+    {
+        session.CloseGroup(group);
+        return ValueTask.CompletedTask;
+    }
 }

@@ -497,8 +497,36 @@ internal static class PageScript
       el.hasAttribute(attribute) && match(normalize(el.getAttribute(attribute)))));
   };
 
+  // Custom selector engines registered with Selectors.RegisterAsync. The script travels with each step; it is
+  // compiled once per name and replaced when the script text changes.
+  const customEngines = new Map();
+  const customEngine = (name, source) => {
+    const cached = customEngines.get(name);
+    if (cached && cached.source === source) return cached.engine;
+    let made = new Function('return (' + source + ');')();
+    if (typeof made === 'function') made = made();
+    let queryAll;
+    if (typeof made.queryAll === 'function') {
+      queryAll = (root, selector) => Array.from(made.queryAll(root, selector));
+    } else if (typeof made.query === 'function') {
+      queryAll = (root, selector) => {
+        const found = made.query(root, selector);
+        return found ? [found] : [];
+      };
+    } else {
+      throw new Error('Selector engine "' + name + '" has no queryAll or query function');
+    }
+    const engine = { queryAll };
+    customEngines.set(name, { source, engine });
+    return engine;
+  };
+
   const applyStep = (current, step) => {
     switch (step.kind) {
+      case 'engine': {
+        const engine = customEngine(step.engine, step.source);
+        return collect(current, (root) => engine.queryAll(root, step.value));
+      }
       case 'css':
         return collect(current, (root) => queryCss(root, step.value));
       case 'xpath':
@@ -977,6 +1005,50 @@ internal static class PageScript
       return Array.from(el.selectedOptions).map((o) => o.value);
     },
   };
+
+  // ----- WebMCP: tools the page registers through navigator.modelContext (an experimental browser API). The
+  // methods are wrapped so the tools can be listed; a page that registered tools before this ran is not seen.
+  const mcpTools = new Map();
+  const hookModelContext = () => {
+    const mc = navigator.modelContext;
+    if (!mc) return false;
+    if (mc.__webwright) return true;
+    const wrap = (name, record) => {
+      const original = mc[name];
+      if (typeof original !== 'function') return;
+      mc[name] = function (...args) {
+        record(...args);
+        return original.apply(this, args);
+      };
+    };
+    wrap('registerTool', (tool) => { if (tool && tool.name) mcpTools.set(tool.name, tool); });
+    wrap('unregisterTool', (name) => { mcpTools.delete(typeof name === 'string' ? name : name?.name); });
+    wrap('provideContext', (context) => {
+      mcpTools.clear();
+      for (const tool of context?.tools || []) if (tool && tool.name) mcpTools.set(tool.name, tool);
+    });
+    wrap('clearContext', () => mcpTools.clear());
+    Object.defineProperty(mc, '__webwright', { value: true });
+    return true;
+  };
+  hookModelContext();
+  Object.assign(api, {
+    webmcpTools() {
+      if (!hookModelContext()) return null;
+      return JSON.stringify(Array.from(mcpTools.values()).map((tool) => ({
+        name: tool.name,
+        description: tool.description || '',
+        inputSchema: tool.inputSchema || {},
+        annotations: tool.annotations || {},
+      })));
+    },
+    async webmcpCall(name, input) {
+      const tool = mcpTools.get(name);
+      if (!tool) throw new Error('No WebMCP tool named "' + name + '" is registered in this frame.');
+      const result = await tool.execute(input, {});
+      return result === undefined ? null : JSON.stringify(result);
+    },
+  });
 
   window.__webwright = api;
   return api;

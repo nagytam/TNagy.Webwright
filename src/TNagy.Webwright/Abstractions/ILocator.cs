@@ -249,4 +249,10 @@ public interface ILocator
 
     /// <summary>Waits for the element to reach <see cref="WaitForOptions.State"/>.</summary>
     Task WaitForAsync(WaitForOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Simulates a drop of files and data onto the element. See <see cref="Locator.DropAsync"/>.</summary>
+    Task DropAsync(DropPayload payload, LocatorDropOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>The ARIA snapshot of the element as JSON. See <see cref="Locator.AriaSnapshotJSONAsync"/>.</summary>
+    Task<string> AriaSnapshotJSONAsync(LocatorAriaSnapshotJSONOptions? options = null, CancellationToken cancellationToken = default);
 }

@@ -139,4 +139,7 @@ public interface IBrowserContext : IAsyncDisposable
     Task UnrouteAsync(Regex url, Func<Route, Task>? handler = null);
 
     Task UnrouteAsync(Func<string, bool> url, Func<Route, Task>? handler = null);
+
+    /// <summary>Background pages of extensions. Always empty: Chromium no longer has them.</summary>
+    IReadOnlyList<IPage> BackgroundPages { get; }
 }
