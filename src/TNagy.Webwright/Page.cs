@@ -135,6 +135,19 @@ public sealed partial class Page : ILocatorScope
     /// <summary>Sets <see cref="DefaultTimeout"/>, in milliseconds.</summary>
     public void SetDefaultTimeout(double milliseconds) => DefaultTimeout = milliseconds;
 
+    // The size of the viewport scaled down to fit the recording size, which is the size of the frames Chrome sends.
+    private static (int Width, int Height)? ExpectedVideoFrame(BrowserNewContextOptions options)
+    {
+        if (options.ViewportSize is not { } viewport || viewport.Width <= 0 || viewport.Height <= 0)
+        {
+            return null;
+        }
+
+        var box = options.RecordVideoSize ?? new ViewportSize(800, 800);
+        var scale = Math.Min(1.0, Math.Min((double)box.Width / viewport.Width, (double)box.Height / viewport.Height));
+        return ((int)Math.Round(viewport.Width * scale), (int)Math.Round(viewport.Height * scale));
+    }
+
     // paused: false for a page that was running before the library attached to it.
     internal async Task InitializeAsync(BrowserNewContextOptions options, Page? opener, bool paused, CancellationToken cancellationToken)
     {
@@ -162,7 +175,7 @@ public sealed partial class Page : ILocatorScope
         setup.AddRange(ApplyEmulation(Session, TargetKind.Page, cancellationToken));
         if (options.RecordVideoDir is { } videos)
         {
-            Video = new Video(videos);
+            Video = new Video(videos, ExpectedVideoFrame(options));
             Context.AddVideo(Video);
             var size = options.RecordVideoSize ?? new ViewportSize(800, 800);
             setup.Add(Session.SendAsync(
