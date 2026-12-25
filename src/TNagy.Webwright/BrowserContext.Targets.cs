@@ -19,6 +19,18 @@ public sealed partial class BrowserContext
     /// <summary>Raised when a service worker of the context starts. Handlers run before the worker's script.</summary>
     public event EventHandler<Worker>? ServiceWorker;
 
+    /// <summary>
+    /// Background pages of extensions. Chromium removed them with Manifest V2, so this is always empty.
+    /// </summary>
+    public IReadOnlyList<IPage> BackgroundPages => Array.Empty<IPage>();
+
+    /// <summary>Deprecated: Chromium does not emit background pages, so this event is never raised.</summary>
+    public event EventHandler<Page>? BackgroundPage
+    {
+        add { }
+        remove { }
+    }
+
     /// <summary>The service workers that are running.</summary>
     public IReadOnlyList<Worker> ServiceWorkers
     {

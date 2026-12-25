@@ -36,27 +36,36 @@ public sealed partial class Page
     /// frames are not counted. Unlike Playwright, this does not return the response.
     /// </summary>
     public Task WaitForNavigationAsync(WaitUntilState waitUntil = WaitUntilState.Load, double? timeout = null, CancellationToken cancellationToken = default) =>
-        NavigationWaiter(null, waitUntil, timeout, cancellationToken);
+        NavigationWaiter(null, waitUntil, timeout, cancellationToken, target: null);
 
     /// <summary>Runs <paramref name="action"/> and waits for the main frame to navigate because of it, see <see cref="WaitForNavigationAsync"/>.</summary>
     public Task RunAndWaitForNavigationAsync(Func<Task> action, WaitUntilState waitUntil = WaitUntilState.Load, double? timeout = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(action);
-        return NavigationWaiter(action, waitUntil, timeout, cancellationToken);
+        return NavigationWaiter(action, waitUntil, timeout, cancellationToken, target: null);
     }
 
-    private async Task NavigationWaiter(Func<Task>? action, WaitUntilState waitUntil, double? timeout, CancellationToken cancellationToken)
+    /// <summary>Waits for <paramref name="target"/> (or the main frame when null) to navigate, then for its document to load.</summary>
+    internal async Task NavigationWaiter(Func<Task>? action, WaitUntilState waitUntil, double? timeout, CancellationToken cancellationToken, Frame? target)
     {
         var (subscribe, unsubscribe) = EventWaiter.Adapt<Frame>(h => FrameNavigated += h, h => FrameNavigated -= h);
         await BrowserContext.Matching(
             subscribe,
             unsubscribe,
-            frame => frame.IsMainFrame,
+            frame => target is null ? frame.IsMainFrame : ReferenceEquals(frame, target),
             action,
             timeout ?? DefaultTimeout,
             "waiting for navigation",
             cancellationToken).ConfigureAwait(false);
-        await WaitForLoadStateAsync(waitUntil, timeout, cancellationToken).ConfigureAwait(false);
+        if (target is null)
+        {
+            await WaitForLoadStateAsync(waitUntil, timeout, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            // Lifecycle events are tracked for the main frame only; a frame's document is ready once it is complete.
+            await target.WaitForLoadStateAsync(timeout, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     // Shortcuts that delegate to a locator built from the selector, mirroring Playwright's page.<action>(selector) family.

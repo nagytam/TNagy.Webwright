@@ -232,7 +232,6 @@ These have no equivalent here. If you depend on one, stay on Playwright for that
 
 - Firefox and WebKit.
 - Connecting to a Playwright server (`ConnectAsync`). `ConnectOverCDPAsync` works.
-- Custom selector engines (`Selectors.RegisterAsync`). `Playwright.Selectors.SetTestIdAttribute` works; the default is `data-testid`.
 - `trace.zip` and the Playwright trace viewer. Traces are HTML files.
 - xUnit and NUnit base classes.
 - Forwarding a routed WebSocket to the server (`ConnectToServer`).
@@ -304,7 +303,7 @@ listed in step 4.
 | `Mouse.MoveAsync(x, y, new() { Steps = 5 })` | `Mouse.MoveAsync(x, y, steps: 5)` |
 | `Tracing.StopAsync(new() { Path = "t.zip" })` | `Tracing.StopAsync("trace.html")` |
 | `page.APIRequest`, `playwright.APIRequest` | `ApiRequest` (on `BrowserContext` and `Playwright`) |
-| `locator.Locator(selector)` on a `Locator` (on an `ILocator` it works) | `locator.Locate(selector)` |
+| `locator.Locator(selector)` on a `Locator` | Works here too, through the `LocatorExtensions.Locator` extension; `Locate(selector)` is the class's own name, and both behave the same |
 
 For example, this Playwright code:
 
@@ -396,6 +395,18 @@ await otherContext.SetStorageStateAsync("state.json");
 
 Other changes:
 
+- `Playwright.Selectors.RegisterAsync(name, new() { Script = "…" })` registers a custom selector engine, used as
+  `name=body` in locators (chained with `>>` like the built-in engines). The script must evaluate to an object with a
+  `queryAll(root, selector)` or `query(root, selector)` function. Registered names cannot be built-in names, and a
+  locator takes the engine it was made with. The script runs in the page, so a page's Content Security Policy can block it.
+- `Frame.GotoAsync`, `Frame.SetContentAsync`, `Frame.WaitForNavigationAsync`, `Frame.RunAndWaitForNavigationAsync` and
+  `Frame.FrameElementAsync` (the iframe element in the parent frame).
+- `Page` waits and shortcuts that were on the class only are also declared on `IPage`.
+- `Locator.DropAsync(DropPayload, LocatorDropOptions)` simulates dropping files, file paths or clipboard data.
+- `Locator.AriaSnapshotJSONAsync` and `Page.AriaSnapshotJSONAsync` return the aria tree as a JSON list.
+- `Page.Screencast` (`IScreencast`): `StartAsync` with `OnFrame`, overlays, chapters and action annotations.
+- `Page.Webmcp` and `Frame.Webmcp` (`IWebMCP`): `ToolsAsync` and `CallToolAsync`.
+- `BrowserContext.BackgroundPages` (always empty) and `ContextTracing.GroupAsync` / `GroupEndAsync`.
 - `First` and `Last` are properties, not methods: `locator.First.ClickAsync()`.
 - `PageError` is a string (see [Migrating](#migrating-from-playwright-for-net)); `WebwrightTimeoutException` derives
   from `TimeoutException`.
@@ -531,18 +542,29 @@ pages opened later. Messages the page sends before `OnMessage` is set are kept a
 - WebSocket routes cannot forward to a real server (Playwright's `ConnectToServer`). A mocked socket never connects.
 - `SlowMo` and `ClickOptions.Delay` are the only delays on actions. `SlowMo` does not apply to direct `Keyboard` and
   `Mouse` calls, and `Keyboard.PressAsync` and `TypeAsync` take a `delayMs` parameter instead of options.
-- Frames have no navigation (`GotoAsync`, `SetContentAsync`, `WaitForNavigationAsync`) and no `FrameElementAsync`. Use
-  the page for navigation.
-- Not implemented from Playwright's surface: `Locator.DropAsync`, `Locator.AriaSnapshotJSONAsync`,
-  `ElementHandle.WaitForElementStateAsync`, `ElementHandle.WaitForSelectorAsync`, `Page.Screencast`, `Page.GetByRef`,
-  `Page.Webmcp`, `BackgroundPage` and `BackgroundPages`, `Tracing.GroupAsync` and `GroupEndAsync`, `Request.SizesAsync`,
-  `Request.Timing`, and the `JsonElement` overloads of the evaluate methods.
+- A frame's navigation waits for its document to be complete, whatever `WaitUntilState` is passed to
+  `Frame.GotoAsync` or `Frame.WaitForNavigationAsync`.
+- Not implemented from Playwright's surface: `ElementHandle.WaitForElementStateAsync`,
+  `ElementHandle.WaitForSelectorAsync`, `Page.GetByRef`, `Request.SizesAsync`, `Request.Timing`, and the `JsonElement`
+  overloads of the evaluate methods.
+- Screencasts deliver JPEG frames and annotations, but `ScreencastStartOptions.Path` throws `NotSupportedException`:
+  video files need an encoder for `.webm` or `.mp4`, and `Page.Video` writes AVI.
+- Aria snapshots as JSON (`AriaSnapshotJSONAsync`) cannot use `Boxes` or `AriaSnapshotMode.Ai`; both throw
+  `NotSupportedException`.
+- WebMCP needs the browser's `navigator.modelContext`. Chrome 159, the one tested, does not provide it, so
+  `Webmcp.ToolsAsync` throws there. Tools the page registers before the library first sees the page are not listed.
+  Only the `registerTool`, `unregisterTool`, `provideContext` and `clearContext` calls are tracked, so the names
+  are those of the proposal; check them against the browser you target.
+- `BackgroundPages` is always empty, and the `BackgroundPage` event is never raised: Chromium removed background
+  pages with Manifest V2.
+- Trace groups (`ContextTracing.GroupAsync`) are shown as one entry named after the group, with the operations that
+  follow it recorded in the trace. The HTML viewer does not nest them.
+- `Locator.DropAsync` dispatches its events on the element itself, not on whatever is under the drop point.
 - Differences in shape: `BrowserContext.Tracing.StartAsync` returns `Task`, not a disposable. `Locator.NormalizeAsync`
   returns the same locator, since locators are not rewritten to CSS. `Response.HeaderValuesAsync` holds at most one
   value, because a header sent more than once keeps its last value. `SecurityDetailsAsync` gives the issuer, protocol,
   subject and validity only.
 - Element queries inside an `ElementHandle` take CSS; the page's `QuerySelectorAsync` takes the locator syntax.
-- The interfaces do not yet declare the new `Page` waits and shortcuts; they are on the class only.
 - Aria snapshots list elements with their role, name and states only. Text that is not a name is not included,
   and templates match structure, not exact text.
 - Firefox and WebKit are not supported. Device presets emulate screen, touch and user agent in

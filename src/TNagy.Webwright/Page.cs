@@ -252,6 +252,28 @@ public sealed partial class Page : ILocatorScope, IPage
         return result;
     }
 
+    /// <summary>Navigates an iframe, see <see cref="Frame.GotoAsync"/>.</summary>
+    internal async Task<Response?> NavigateFrameAsync(Frame frame, string url, GotoOptions? options, CancellationToken cancellationToken)
+    {
+        Response? result = null;
+        options ??= new GotoOptions();
+        url = Context.ResolveUrl(url);
+        var timeout = options.Timeout ?? NavigationTimeout;
+        await Waiter.WithTimeoutAsync(timeout, $"navigating frame to \"{url}\"", async ct =>
+        {
+            var response = await frame.Session.SendAsync("Page.navigate", new { url, frameId = frame.Id }, ct).ConfigureAwait(false);
+            if (response.TryGetProperty("errorText", out var errorText) && errorText.ValueKind == JsonValueKind.String)
+            {
+                throw new NavigationException($"Navigation to \"{url}\" failed: {errorText.GetString()}");
+            }
+
+            var loaderId = response.TryGetProperty("loaderId", out var loader) ? loader.GetString() : null;
+            await WaitForLifecycleAfterNavigationAsync(loaderId, options.WaitUntil, ct).ConfigureAwait(false);
+            result = await NavigationResponseAsync(loaderId, url.StartsWith("http", StringComparison.OrdinalIgnoreCase), ct).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
     /// <summary>Reloads the page and returns the response of the document.</summary>
     public Task<Response?> ReloadAsync(GotoOptions? options = null, CancellationToken cancellationToken = default) =>
         NavigateWithWaitAsync("reload", "Page.reload", new { }, options, cancellationToken);
@@ -425,7 +447,7 @@ public sealed partial class Page : ILocatorScope, IPage
     // ----- Locators -----
 
     /// <summary>Creates a locator from a selector: CSS by default, or <c>css=</c>, <c>xpath=</c> (or a path starting with <c>//</c>), <c>text=</c>.</summary>
-    public Locator Locator(string selector) => new(this, LocatorStep.ParseChain(selector));
+    public Locator Locator(string selector) => new(this, LocatorStep.ParseChain(selector, Context.Browser.Selectors.Engines));
 
     /// <inheritdoc/>
     public Locator GetByText(string text, bool exact = false) => Root().GetByText(text, exact);
@@ -695,8 +717,10 @@ public sealed partial class Page : ILocatorScope, IPage
             case "Page.screencastFrame":
             {
                 var picture = parameters.GetProperty("data").GetString()!;
-                Video?.AddFrame(Convert.FromBase64String(picture));
+                var jpeg = Convert.FromBase64String(picture);
+                Video?.AddFrame(jpeg);
                 Context.Tracing.Session?.OnFrame(this, picture);
+                RaiseScreencastFrame(ScreencastFrameOf(jpeg, parameters));
                 var frameNumber = parameters.GetProperty("sessionId").GetInt32();
                 var acknowledged = Session.SendAsync("Page.screencastFrameAck", new { sessionId = frameNumber });
                 _ = acknowledged.ContinueWith(static t => t.Exception, TaskScheduler.Default);
@@ -732,12 +756,11 @@ public sealed partial class Page : ILocatorScope, IPage
             }
             case "Page.lifecycleEvent":
             {
-                if (parameters.GetProperty("frameId").GetString() == MainFrameId())
-                {
-                    OnLifecycle(
-                        parameters.GetProperty("loaderId").GetString() ?? string.Empty,
-                        parameters.GetProperty("name").GetString() ?? string.Empty);
-                }
+                // Iframes in this process report too, so frame navigations can wait for their load state.
+                OnLifecycle(
+                    parameters.GetProperty("loaderId").GetString() ?? string.Empty,
+                    parameters.GetProperty("name").GetString() ?? string.Empty,
+                    parameters.GetProperty("frameId").GetString() == MainFrameId());
 
                 break;
             }
@@ -974,7 +997,7 @@ public sealed partial class Page : ILocatorScope, IPage
         _ => "load",
     };
 
-    private async Task WaitForLifecycleAfterNavigationAsync(string? loaderId, WaitUntilState state, CancellationToken cancellationToken)
+    internal async Task WaitForLifecycleAfterNavigationAsync(string? loaderId, WaitUntilState state, CancellationToken cancellationToken)
     {
         var name = LifecycleName(state);
         if (loaderId is null || name is null)
@@ -1022,9 +1045,13 @@ public sealed partial class Page : ILocatorScope, IPage
     private static async Task AwaitWaiterAsync(LifecycleWaiter waiter, CancellationToken cancellationToken) =>
         await waiter.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
 
-    private void OnLifecycle(string loaderId, string name)
+    private void OnLifecycle(string loaderId, string name, bool mainFrame)
     {
-        RaiseLifecycleEvent(name);
+        if (mainFrame)
+        {
+            RaiseLifecycleEvent(name);
+        }
+
         lock (_sync)
         {
             _seenLifecycle.Add(LifecycleKey(loaderId, name));

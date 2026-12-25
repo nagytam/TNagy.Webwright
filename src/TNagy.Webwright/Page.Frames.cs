@@ -393,6 +393,7 @@ public sealed partial class Page
             {
                 network,
                 session.SendAsync("Page.enable"),
+                session.SendAsync("Page.setLifecycleEventsEnabled", new { enabled = true }),
                 session.SendAsync("Runtime.enable"),
                 session.SendAsync("Page.addScriptToEvaluateOnNewDocument", new { source = PageScript.Source, runImmediately = true }),
                 session.SendAsync("Target.setAutoAttach", AutoAttach),
@@ -439,6 +440,14 @@ public sealed partial class Page
     {
         OnFrameEvent(session, method, parameters);
         OnScriptEvent(session, method, parameters);
+        if (method == "Page.lifecycleEvent")
+        {
+            // A frame in its own session reports its own lifecycle; it is never the main frame.
+            OnLifecycle(
+                parameters.GetProperty("loaderId").GetString() ?? string.Empty,
+                parameters.GetProperty("name").GetString() ?? string.Empty,
+                mainFrame: false);
+        }
     }
 
     private void OnWorkerSessionEvent(CdpSession session, string method, JsonElement parameters)

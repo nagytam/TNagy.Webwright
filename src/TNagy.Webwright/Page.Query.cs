@@ -79,6 +79,12 @@ public sealed partial class Page
     public Task<string> AriaSnapshotAsync(CancellationToken cancellationToken = default) =>
         Locator("html").AriaSnapshotAsync(null, cancellationToken);
 
+    /// <summary>The ARIA snapshot of the page as JSON. See <see cref="Locator.AriaSnapshotJSONAsync"/>.</summary>
+    public Task<string> AriaSnapshotJSONAsync(PageAriaSnapshotJSONOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator("html").AriaSnapshotJSONAsync(
+            options is null ? null : new LocatorAriaSnapshotJSONOptions { Boxes = options.Boxes, Depth = options.Depth, Mode = options.Mode, Timeout = options.Timeout },
+            cancellationToken);
+
     // ----- Histories -----
 
     /// <summary>The console messages of the last 200 calls, oldest first.</summary>

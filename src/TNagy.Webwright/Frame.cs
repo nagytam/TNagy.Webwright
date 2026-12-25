@@ -15,7 +15,11 @@ public sealed partial class Frame : ILocatorScope, IFrame
         Page = page;
         Id = id;
         Session = session;
+        Webmcp = new WebMCP(this);
     }
+
+    /// <summary>The WebMCP tools this frame registers. See <see cref="IWebMCP"/>.</summary>
+    public IWebMCP Webmcp { get; }
 
     /// <summary>The page the frame is in.</summary>
     public Page Page { get; }

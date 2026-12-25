@@ -46,7 +46,8 @@ public sealed partial class Locator : ILocatorScope, ILocator
     Locator ILocatorScope.Locator(string selector) => Locate(selector);
 
     /// <summary>Finds elements inside the elements of this locator.</summary>
-    public Locator Locate(string selector) => Chain(LocatorStep.ParseChain(selector).ToArray());
+    public Locator Locate(string selector) =>
+        Chain(LocatorStep.ParseChain(selector, Page.Context.Browser.Selectors.Engines).ToArray());
 
     /// <inheritdoc/>
     public Locator GetByText(string text, bool exact = false) => Chain(new LocatorStep("text", text, Exact: exact));
@@ -927,6 +928,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
                 }
             }
 
+            await Page.ScreencastOrCreate.AnnotateActionAsync(handle!, action, token).ConfigureAwait(false);
             var attempt = await perform(handle!, token).ConfigureAwait(false);
             return attempt.IsDone ? attempt : await BlockedAsync<T>(attempt.State, token).ConfigureAwait(false);
         }, ct), timeout ?? Page.DefaultTimeout, $"{action} {this}", cancellationToken).ConfigureAwait(false);

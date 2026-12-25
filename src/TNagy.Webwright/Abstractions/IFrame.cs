@@ -109,4 +109,7 @@ public interface IFrame
 
     /// <summary>Waits until a JavaScript expression evaluates to a truthy value in this frame.</summary>
     Task WaitForFunctionAsync(string expression, double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>The WebMCP tools this frame registers.</summary>
+    IWebMCP Webmcp { get; }
 }
