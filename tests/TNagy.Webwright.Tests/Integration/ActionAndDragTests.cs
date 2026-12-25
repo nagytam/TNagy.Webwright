@@ -133,10 +133,16 @@ button { animation: slide 1.2s linear }</style>
     [TestMethod]
     public async Task Click_NeverStableElement_TimesOutUnlessForced()
     {
+        // A timer moves the button, not a CSS animation: timers keep running when the browser does not paint frames,
+        // so the button's box changes between the two frames the stability check compares.
         await SetHtmlAsync("""
-<style>@keyframes slide { from { margin-left: 0 } to { margin-left: 500px } }
-button { width: 300px; animation: slide 5s linear infinite }</style>
+<style>button { width: 300px }</style>
 <button onclick="window.n = 1">Go</button>
+<script>
+  const moving = document.querySelector('button');
+  let step = 0;
+  setInterval(() => { moving.style.marginLeft = (step = (step + 1) % 500) + 'px'; }, 10);
+</script>
 """);
         // Wait until the animation has visibly moved the button, so the stability check runs against a moving element.
         await Page.WaitForFunctionAsync("""
