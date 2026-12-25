@@ -152,7 +152,32 @@ button { animation: slide 1.2s linear }</style>
   return b.getBoundingClientRect().x !== window.startX;
 }
 """);
-        var error = await Assert.ThrowsAsync<WebwrightTimeoutException>(() => Page.Locator("button").ClickAsync(new ClickOptions { Timeout = 800 }));
+        // Diagnostics for the macOS CI failure: frames the page runs, box positions it sees, and its visibility.
+        var samples = await Page.EvaluateAsync<string>("""
+() => new Promise((resolve) => {
+  const b = document.querySelector('button');
+  const xs = [];
+  let frames = 0;
+  const frame = () => { frames++; requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+  const sampler = setInterval(() => xs.push(b.getBoundingClientRect().x), 50);
+  setTimeout(() => {
+    clearInterval(sampler);
+    resolve(JSON.stringify({ frames, xs, visibility: document.visibilityState, focus: document.hasFocus() }));
+  }, 300);
+})
+""");
+        WebwrightTimeoutException? error = null;
+        try
+        {
+            await Page.Locator("button").ClickAsync(new ClickOptions { Timeout = 800 });
+        }
+        catch (WebwrightTimeoutException timeout)
+        {
+            error = timeout;
+        }
+
+        Assert.IsNotNull(error, $"the click went through an unstable element; page samples: {samples}");
         StringAssert.Contains(error.Message, "not stable");
         await Page.Locator("button").ClickAsync(new ClickOptions { Force = true });
         Assert.AreEqual(1, await Page.EvaluateAsync<int>("window.n"));
