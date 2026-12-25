@@ -21,6 +21,8 @@ public sealed class WebSocketRoute
     private readonly object _sync = new();
     private Task _delivery = Task.CompletedTask;
     private Action<WebSocketFrame>? _onMessage;
+    // Messages the page sends before a handler is set wait here, so none is lost to that race.
+    private readonly Queue<WebSocketFrame> _pendingFromPage = new();
     private Action? _onClose;
 
     internal WebSocketRoute(Frame frame, string socketId, string url)
@@ -40,9 +42,17 @@ public sealed class WebSocketRoute
     public void OnMessage(Action<WebSocketFrame> handler)
     {
         ArgumentNullException.ThrowIfNull(handler);
+        List<WebSocketFrame> pending;
         lock (_sync)
         {
             _onMessage = handler;
+            pending = new List<WebSocketFrame>(_pendingFromPage);
+            _pendingFromPage.Clear();
+        }
+
+        foreach (var frame in pending)
+        {
+            handler(frame);
         }
     }
 
@@ -81,9 +91,14 @@ public sealed class WebSocketRoute
         lock (_sync)
         {
             handler = _onMessage;
+            if (handler is null)
+            {
+                _pendingFromPage.Enqueue(frame);
+                return;
+            }
         }
 
-        handler?.Invoke(frame);
+        handler(frame);
     }
 
     internal void ClosedByPage()
