@@ -134,8 +134,8 @@ button { animation: slide 1.2s linear }</style>
     public async Task Click_NeverStableElement_TimesOutUnlessForced()
     {
         await SetHtmlAsync("""
-<style>@keyframes wobble { from { margin-left: 0 } to { margin-left: 50px } }
-button { width: 300px; animation: wobble .3s linear infinite alternate }</style>
+<style>@keyframes slide { from { margin-left: 0 } to { margin-left: 500px } }
+button { width: 300px; animation: slide 5s linear infinite }</style>
 <button onclick="window.n = 1">Go</button>
 """);
         var error = await Assert.ThrowsAsync<WebwrightTimeoutException>(() => Page.Locator("button").ClickAsync(new ClickOptions { Timeout = 800 }));

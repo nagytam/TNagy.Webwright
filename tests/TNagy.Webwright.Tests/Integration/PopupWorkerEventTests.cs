@@ -118,10 +118,15 @@ public sealed class PopupWorkerEventTests : BrowserTestBase
         Page.Crashed += p => crashed.TrySetResult(p);
         var pending = Page.EvaluateAsync<int>("new Promise(() => {})");
 
-        _ = Page.Session.SendAsync("Page.crash");
+        var crash = Page.Session.SendAsync("Page.crash");
 
-        // Linux reports the crash only once the renderer's dump is written, which is slow on a busy machine.
-        Assert.AreSame(Page, await crashed.Task.WaitAsync(TimeSpan.FromSeconds(60)));
+        if (await Task.WhenAny(crashed.Task, Task.Delay(TimeSpan.FromSeconds(10))) != crashed.Task)
+        {
+            Assert.Fail($"No crash event. Page.crash: {crash.Status} {crash.Exception?.InnerException?.Message}; "
+                + $"pending evaluation: {pending.Status} {pending.Exception?.InnerException?.Message}; browser {Browser.Version}.");
+        }
+
+        Assert.AreSame(Page, await crashed.Task);
         Assert.IsTrue(Page.IsCrashed);
         var error = await Assert.ThrowsExactlyAsync<TargetClosedException>(() => pending.WaitAsync(TimeSpan.FromSeconds(10)));
         StringAssert.Contains(error.Message, "crashed");

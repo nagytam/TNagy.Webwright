@@ -15,6 +15,7 @@ public sealed class Video
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly TaskCompletionSource _finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly AviWriter _writer;
+    private readonly TaskCompletionSource _firstFrame = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Exception? _failure;
     private int _closing;
 
@@ -27,6 +28,9 @@ public sealed class Video
 
     /// <summary>Where the recording is written.</summary>
     public string Path { get; }
+
+    // The browser sends frames as it draws, so a page closed at once may have none.
+    internal Task FirstFrame => _firstFrame.Task;
 
     /// <summary>Waits for the page to close, then copies the recording.</summary>
     public async Task SaveAsAsync(string path, CancellationToken cancellationToken = default)
@@ -49,6 +53,7 @@ public sealed class Video
         if (Volatile.Read(ref _closing) == 0)
         {
             _queue.Post(() => Write(() => _writer.Add(jpeg, time)));
+            _firstFrame.TrySetResult();
         }
     }
 
