@@ -12,16 +12,16 @@ public sealed partial class BrowserContext
     private ApiRequestContext? _apiRequest;
 
     /// <summary>Raised when any page or service worker of the context makes a request.</summary>
-    public event Action<Request>? Request;
+    public event EventHandler<Request>? Request;
 
     /// <summary>Raised when the headers of a response arrive.</summary>
-    public event Action<Response>? Response;
+    public event EventHandler<Response>? Response;
 
     /// <summary>Raised when a request has received its whole response. An HTTP error status is not a failure.</summary>
-    public event Action<Request>? RequestFinished;
+    public event EventHandler<Request>? RequestFinished;
 
     /// <summary>Raised when a request fails: network errors, blocked or aborted requests.</summary>
-    public event Action<Request>? RequestFailed;
+    public event EventHandler<Request>? RequestFailed;
 
     /// <summary>Raised when a page or worker of the context opens a WebSocket.</summary>
     public event Action<WebSocket>? WebSocket;
@@ -90,10 +90,24 @@ public sealed partial class BrowserContext
     private static Func<T, bool> Url<T>(UrlMatcher matcher, Func<T, string> url) => value => matcher.Matches(url(value));
 
     private Task<Request> RequestWaiter(Func<Request, bool> predicate, Func<Task>? action, double? timeout, CancellationToken cancellationToken) =>
-        Matching(h => Request += h, h => Request -= h, predicate, action, timeout ?? DefaultTimeout, "waiting for a request", cancellationToken);
+        MatchingEvent(h => Request += h, h => Request -= h, predicate, action, timeout ?? DefaultTimeout, "waiting for a request", cancellationToken);
 
     private Task<Response> ResponseWaiter(Func<Response, bool> predicate, Func<Task>? action, double? timeout, CancellationToken cancellationToken) =>
-        Matching(h => Response += h, h => Response -= h, predicate, action, timeout ?? DefaultTimeout, "waiting for a response", cancellationToken);
+        MatchingEvent(h => Response += h, h => Response -= h, predicate, action, timeout ?? DefaultTimeout, "waiting for a response", cancellationToken);
+
+    /// <summary>An <see cref="Matching{T}"/> for a (sender, argument) event.</summary>
+    private Task<T> MatchingEvent<T>(
+        Action<EventHandler<T>> add,
+        Action<EventHandler<T>> remove,
+        Func<T, bool> predicate,
+        Func<Task>? action,
+        double timeout,
+        string description,
+        CancellationToken cancellationToken)
+    {
+        var (subscribe, unsubscribe) = EventWaiter.Adapt(add, remove);
+        return Matching(subscribe, unsubscribe, predicate, action, timeout, description, cancellationToken);
+    }
 
     /// <summary>An <see cref="EventWaiter"/> for the first value the predicate accepts.</summary>
     internal static Task<T> Matching<T>(
@@ -239,13 +253,13 @@ public sealed partial class BrowserContext
     internal void OnRequestStarted(Request request) => Events.Post(() =>
     {
         request.Page?.RaiseRequest(request);
-        EventWaiter.Raise(Request, request);
+        EventWaiter.RaiseEvent(Request, this, request);
     });
 
     internal void OnResponse(Response response) => Events.Post(() =>
     {
         response.Request.Page?.RaiseResponse(response);
-        EventWaiter.Raise(Response, response);
+        EventWaiter.RaiseEvent(Response, this, response);
     });
 
     internal void OnRequestEnded(Request request)
@@ -261,12 +275,12 @@ public sealed partial class BrowserContext
             if (request.Failure is null)
             {
                 request.Page?.RaiseRequestFinished(request);
-                EventWaiter.Raise(RequestFinished, request);
+                EventWaiter.RaiseEvent(RequestFinished, this, request);
             }
             else
             {
                 request.Page?.RaiseRequestFailed(request);
-                EventWaiter.Raise(RequestFailed, request);
+                EventWaiter.RaiseEvent(RequestFailed, this, request);
             }
         });
     }

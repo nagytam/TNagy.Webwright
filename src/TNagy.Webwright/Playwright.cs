@@ -14,6 +14,9 @@ public sealed partial class Playwright : IPlaywright
     }
 
     /// <summary>Launcher for Chromium-family browsers.</summary>
+    /// <summary>Locator settings, such as the test id attribute. Shared by all browsers of this instance.</summary>
+    public Selectors Selectors { get; } = new();
+
     public BrowserType Chromium { get; }
 
     /// <summary>Context options for common phones, tablets and desktops: <c>playwright.Devices["iPhone 13"]</c>.</summary>

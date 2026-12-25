@@ -55,7 +55,9 @@ public sealed partial class Page : ILocatorScope, IPage
     public event EventHandler<ConsoleMessage>? Console;
 
     /// <summary>Raised for exceptions that the page's scripts, including those in its frames, did not catch.</summary>
-    public event EventHandler<PageError>? PageError;
+    /// <summary>Raised for exceptions the page's scripts did not catch. The argument is the error's stack, or its
+    /// "Name: message" text when there is no stack.</summary>
+    public event EventHandler<string>? PageError;
 
     /// <summary>Raised when the renderer crashes. The page can only be closed afterwards.</summary>
     public event EventHandler<Page>? Crash;
@@ -423,7 +425,7 @@ public sealed partial class Page : ILocatorScope, IPage
     // ----- Locators -----
 
     /// <summary>Creates a locator from a selector: CSS by default, or <c>css=</c>, <c>xpath=</c> (or a path starting with <c>//</c>), <c>text=</c>.</summary>
-    public Locator Locator(string selector) => new(this, [LocatorStep.ParseSelector(selector)]);
+    public Locator Locator(string selector) => new(this, LocatorStep.ParseChain(selector));
 
     /// <inheritdoc/>
     public Locator GetByText(string text, bool exact = false) => Root().GetByText(text, exact);
@@ -804,11 +806,13 @@ public sealed partial class Page : ILocatorScope, IPage
                     trace.OnConsole(this, traced.Type, traced.Text);
                 }
 
+                var message = ParseConsoleMessage(parameters, this);
                 if (Console is { } handler)
                 {
-                    var message = ParseConsoleMessage(parameters);
                     _events.Post(() => handler(this, message));
                 }
+
+                Context.OnPageConsole(message);
 
                 break;
             }
@@ -822,7 +826,8 @@ public sealed partial class Page : ILocatorScope, IPage
                 if (PageError is { } handler)
                 {
                     var error = TNagy.Webwright.PageError.Parse(parameters);
-                    _events.Post(() => handler(this, error));
+                    var text = error.ToString();
+                    _events.Post(() => handler(this, text));
                 }
 
                 break;
@@ -830,9 +835,32 @@ public sealed partial class Page : ILocatorScope, IPage
         }
     }
 
-    internal static ConsoleMessage ParseConsoleMessage(JsonElement parameters) => new(
-        parameters.GetProperty("type").GetString() ?? "log",
-        string.Join(" ", parameters.GetProperty("args").EnumerateArray().Select(DescribeArgument)));
+    internal static ConsoleMessage ParseConsoleMessage(JsonElement parameters, Page? page = null)
+    {
+        ConsoleLocation? location = null;
+        if (parameters.TryGetProperty("stackTrace", out var trace)
+            && trace.TryGetProperty("callFrames", out var frames)
+            && frames.GetArrayLength() > 0)
+        {
+            var frame = frames[0];
+            location = new ConsoleLocation(
+                frame.GetProperty("url").GetString() ?? string.Empty,
+                frame.GetProperty("lineNumber").GetInt32(),
+                frame.GetProperty("columnNumber").GetInt32());
+        }
+
+        var timestamp = parameters.TryGetProperty("timestamp", out var time) && time.ValueKind == JsonValueKind.Number
+            ? DateTimeOffset.FromUnixTimeMilliseconds((long)time.GetDouble()).UtcDateTime
+            : DateTime.UtcNow;
+        return new(
+            parameters.GetProperty("type").GetString() ?? "log",
+            string.Join(" ", parameters.GetProperty("args").EnumerateArray().Select(DescribeArgument)))
+        {
+            Location = location,
+            Timestamp = timestamp,
+            Page = page,
+        };
+    }
 
     private static string DescribeArgument(JsonElement argument)
     {

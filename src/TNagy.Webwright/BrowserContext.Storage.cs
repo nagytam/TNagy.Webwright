@@ -26,7 +26,27 @@ public sealed partial class BrowserContext
     /// visited. <c>sessionStorage</c> is not included. Storage of origins visited before the library was attached to
     /// a persistent or running browser is not found until they are visited again.
     /// </summary>
-    public async Task<StorageState> StorageStateAsync(StorageStateOptions? options = null, CancellationToken cancellationToken = default)
+    public async Task<string> StorageStateAsync(BrowserContextStorageStateOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        var state = await CaptureStorageStateAsync(options?.IndexedDB == true, cancellationToken).ConfigureAwait(false);
+        if (options?.Path is { } path)
+        {
+            await state.SaveAsync(path, cancellationToken).ConfigureAwait(false);
+        }
+
+        return state.ToJson();
+    }
+
+    /// <summary>Replaces the cookies and storage of the context with the ones in a file written by <see cref="StorageStateAsync"/>.</summary>
+    public async Task SetStorageStateAsync(string storageStatePath, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(storageStatePath);
+        var state = await StorageState.LoadAsync(storageStatePath, cancellationToken).ConfigureAwait(false);
+        await ClearCookiesAsync(cancellationToken).ConfigureAwait(false);
+        await RestoreStorageStateAsync(state, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<StorageState> CaptureStorageStateAsync(bool indexedDb, CancellationToken cancellationToken)
     {
         var state = new StorageState { Cookies = (await CookiesAsync(cancellationToken).ConfigureAwait(false)).ToList() };
         string[] origins;
@@ -35,7 +55,6 @@ public sealed partial class BrowserContext
             origins = _origins.Order(StringComparer.Ordinal).ToArray();
         }
 
-        var indexedDb = options?.IndexedDb == true;
         await OnOriginsAsync(origins, async (session, origin) =>
         {
             var result = await EvaluateAsync(
@@ -47,11 +66,6 @@ public sealed partial class BrowserContext
                 state.Origins.Add(saved);
             }
         }, cancellationToken).ConfigureAwait(false);
-
-        if (options?.Path is { } path)
-        {
-            await state.SaveAsync(path, cancellationToken).ConfigureAwait(false);
-        }
 
         return state;
     }

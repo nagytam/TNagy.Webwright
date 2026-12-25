@@ -69,14 +69,14 @@ public sealed class StorageStateTests : BrowserTestBase
         })()
         """;
 
-    private async Task<StorageState> FillAndSaveAsync(StorageStateOptions options)
+    private async Task<StorageState> FillAndSaveAsync(BrowserContextStorageStateOptions options)
     {
         Server.Route("/storage", "<title>storage</title>");
         await Page.GotoAsync(Server.Url("/storage"));
         await Page.EvaluateAsync<object>(Fill);
         // Saved although no page of the origin is open any more.
         await Page.GotoAsync("about:blank");
-        return await Context.StorageStateAsync(options);
+        return StorageState.Parse(await Context.StorageStateAsync(options));
     }
 
     [TestMethod]
@@ -84,10 +84,10 @@ public sealed class StorageStateTests : BrowserTestBase
     {
         var path = Path.Combine(Path.GetTempPath(), "webwright-state-" + Guid.NewGuid().ToString("N") + ".json");
         var pages = 0;
-        Context.Page += _ => pages++;
+        Context.Page += (_, _) => pages++;
         try
         {
-            var state = await FillAndSaveAsync(new() { Path = path, IndexedDb = true });
+            var state = await FillAndSaveAsync(new() { Path = path, IndexedDB = true });
             Assert.AreEqual(0, pages, "saving opens no page of the context");
             Assert.AreEqual(1, Context.Pages.Count);
             Assert.AreEqual(2, state.Cookies.Count);
@@ -113,6 +113,27 @@ public sealed class StorageStateTests : BrowserTestBase
     }
 
     [TestMethod]
+    public async Task SetStorageState_ReplacesTheCookiesOfTheContext()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "webwright-set-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            await FillAndSaveAsync(new() { Path = path });
+            Assert.AreEqual(2, (await Context.CookiesAsync()).Count);
+
+            await Context.ClearCookiesAsync();
+            Assert.AreEqual(0, (await Context.CookiesAsync()).Count);
+
+            await Context.SetStorageStateAsync(path);
+            Assert.AreEqual(2, (await Context.CookiesAsync()).Count);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
     public async Task State_AsAnObject_WithoutIndexedDb()
     {
         var state = await FillAndSaveAsync(new());
@@ -128,7 +149,7 @@ public sealed class StorageStateTests : BrowserTestBase
         Assert.AreEqual(0, (await page.IndexedDb.DatabaseNamesAsync()).Count);
         // What was restored is saved again, without a visit.
         await using var second = await Browser.NewContextAsync(new() { StorageState = parsed });
-        Assert.AreEqual("token", (await second.StorageStateAsync()).Origins.Single().LocalStorage.Single().Name);
+        Assert.AreEqual("token", StorageState.Parse(await second.StorageStateAsync()).Origins.Single().LocalStorage.Single().Name);
     }
 
     [TestMethod]
@@ -139,7 +160,7 @@ public sealed class StorageStateTests : BrowserTestBase
         await using var playwright = await Playwright.CreateAsync();
         await using var client = await playwright.ApiRequest.NewContextAsync();
         await client.GetAsync(Server.Url("/login"));
-        var state = await client.StorageStateAsync();
+        var state = StorageState.Parse(await client.StorageStateAsync());
         Assert.AreEqual("auth", state.Cookies.Single().Name);
 
         // Into a browser context, and from it into another client.
@@ -147,7 +168,7 @@ public sealed class StorageStateTests : BrowserTestBase
         var page = await context.NewPageAsync();
         await page.GotoAsync(Server.Url("/api-me"));
         Assert.AreEqual("auth=yes", await page.EvaluateAsync<string>("document.cookie"));
-        var again = await context.ApiRequest.StorageStateAsync();
+        var again = StorageState.Parse(await context.ApiRequest.StorageStateAsync());
         await using var other = await playwright.ApiRequest.NewContextAsync(new() { StorageState = again });
         await other.GetAsync(Server.Url("/api-me?other"));
         Assert.AreEqual("auth=yes", Server.Requests.Last(r => r.Path == "/api-me").CookieHeader);
@@ -171,7 +192,7 @@ public sealed class StorageStateTests : BrowserTestBase
             })()
             """);
 
-        var error = await Assert.ThrowsAsync<EvaluationException>(() => Context.StorageStateAsync(new() { IndexedDb = true }));
+        var error = await Assert.ThrowsAsync<EvaluationException>(() => Context.StorageStateAsync(new() { IndexedDB = true }));
 
         StringAssert.Contains(error.Message, "CryptoKey");
     }

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace TNagy.Webwright.Internal;
@@ -41,27 +42,158 @@ internal sealed record LocatorStep(
 
     public JsRegex? HasNotTextPattern { get; init; }
 
-    /// <summary>Parses a selector string. Supports css (default), css=, xpath=, //xpath, and text=.</summary>
-    public static LocatorStep ParseSelector(string selector)
+    /// <summary>The attribute a "testid" step reads. Set from <see cref="Selectors.TestIdAttribute"/> when the locator is made.</summary>
+    public string? Attribute { get; init; }
+
+    /// <summary>
+    /// Parses a selector into the steps of a chain. Supports css (default), "css=", "xpath=", "//", "text=" and
+    /// "role=", chained with " &gt;&gt; ". After a part, the pseudo-classes ":visible", ":has-text(...)" and
+    /// ":has-not-text(...)" narrow it further.
+    /// </summary>
+    public static IReadOnlyList<LocatorStep> ParseChain(string selector)
     {
         if (string.IsNullOrWhiteSpace(selector))
         {
             throw new ArgumentException("A selector must not be empty.", nameof(selector));
         }
 
-        if (selector.StartsWith("xpath=", StringComparison.Ordinal))
+        var steps = new List<LocatorStep>();
+        foreach (var part in SplitChain(selector))
         {
-            return new LocatorStep("xpath", selector["xpath=".Length..]);
+            steps.AddRange(ParsePart(part, selector));
         }
 
-        if (selector.StartsWith("//", StringComparison.Ordinal) || selector.StartsWith("(//", StringComparison.Ordinal))
+        return steps;
+    }
+
+    /// <summary>Parses a selector that is a single step; see <see cref="ParseChain"/>.</summary>
+    public static LocatorStep ParseSelector(string selector)
+    {
+        var steps = ParseChain(selector);
+        if (steps.Count != 1)
         {
-            return new LocatorStep("xpath", selector);
+            throw new ArgumentException($"\"{selector}\" is a chain of {steps.Count} steps; use ParseChain.", nameof(selector));
         }
 
-        if (selector.StartsWith("text=", StringComparison.Ordinal))
+        return steps[0];
+    }
+
+    private static List<string> SplitChain(string selector)
+    {
+        var parts = new List<string>();
+        char? quote = null;
+        var depth = 0;
+        var start = 0;
+        for (var i = 0; i < selector.Length; i++)
         {
-            var text = selector["text=".Length..];
+            var c = selector[i];
+            if (quote is { } open)
+            {
+                if (c == open)
+                {
+                    quote = null;
+                }
+
+                continue;
+            }
+
+            switch (c)
+            {
+                case '"' or '\'':
+                    quote = c;
+                    break;
+                case '(' or '[':
+                    depth++;
+                    break;
+                case ')' or ']':
+                    depth--;
+                    break;
+                case '>' when depth == 0 && i + 1 < selector.Length && selector[i + 1] == '>':
+                    parts.Add(selector[start..i]);
+                    start = i + 2;
+                    i++;
+                    break;
+            }
+        }
+
+        parts.Add(selector[start..]);
+        return parts;
+    }
+
+    private static IEnumerable<LocatorStep> ParsePart(string part, string selector)
+    {
+        var text = part.Trim();
+        var element = new StringBuilder();
+        var pseudo = new List<LocatorStep>();
+        for (var i = 0; i < text.Length;)
+        {
+            var c = text[i];
+            if (c is '"' or '\'')
+            {
+                var end = text.IndexOf(c, i + 1);
+                if (end < 0)
+                {
+                    throw new ArgumentException($"\"{selector}\" has an unclosed quote.", nameof(selector));
+                }
+
+                element.Append(text, i, end - i + 1);
+                i = end + 1;
+            }
+            else if (text.AsSpan(i).StartsWith(":visible", StringComparison.Ordinal))
+            {
+                pseudo.Add(new LocatorStep("visible", Value: "true"));
+                i += ":visible".Length;
+            }
+            else if (text.AsSpan(i).StartsWith(":has-text(", StringComparison.Ordinal)
+                || text.AsSpan(i).StartsWith(":has-not-text(", StringComparison.Ordinal))
+            {
+                var hasNot = text.AsSpan(i).StartsWith(":has-not-text(", StringComparison.Ordinal);
+                var open = text.IndexOf('(', i);
+                var close = FindClosing(text, open, ')');
+                var argument = Unquote(text[(open + 1)..close].Trim());
+                pseudo.Add(hasNot
+                    ? new LocatorStep("filter") { HasNotText = argument }
+                    : new LocatorStep("filter", HasText: argument));
+                i = close + 1;
+            }
+            else
+            {
+                element.Append(c);
+                i++;
+            }
+        }
+
+        var body = element.ToString().Trim();
+        if (body.Length == 0)
+        {
+            throw new ArgumentException($"\"{selector}\" has a part that selects no element.", nameof(selector));
+        }
+
+        var steps = new List<LocatorStep> { ParseSingle(body) };
+        steps.AddRange(pseudo);
+        return steps;
+    }
+
+    private static LocatorStep ParseSingle(string body)
+    {
+        if (body.StartsWith("role=", StringComparison.Ordinal))
+        {
+            return ParseRole(body["role=".Length..]);
+        }
+
+        if (body.StartsWith("xpath=", StringComparison.Ordinal))
+        {
+            return new LocatorStep("xpath", body["xpath=".Length..]);
+        }
+
+        if (body.StartsWith("//", StringComparison.Ordinal) || body.StartsWith("(//", StringComparison.Ordinal))
+        {
+            return new LocatorStep("xpath", body);
+        }
+
+        if (body.StartsWith("text=", StringComparison.Ordinal))
+        {
+            var text = body["text=".Length..];
             if (text.Length >= 2 && text[0] == '"' && text[^1] == '"')
             {
                 return new LocatorStep("text", text[1..^1], Exact: true);
@@ -70,7 +202,109 @@ internal sealed record LocatorStep(
             return new LocatorStep("text", text);
         }
 
-        return new LocatorStep("css", selector.StartsWith("css=", StringComparison.Ordinal) ? selector["css=".Length..] : selector);
+        return new LocatorStep("css", body.StartsWith("css=", StringComparison.Ordinal) ? body["css=".Length..] : body);
+    }
+
+    /// <summary>"role=button[name=\"Save\"][checked][level=2]": the role, then bracketed attributes.</summary>
+    private static LocatorStep ParseRole(string body)
+    {
+        var bracket = body.IndexOf('[');
+        var role = (bracket < 0 ? body : body[..bracket]).Trim();
+        if (role.Length == 0)
+        {
+            throw new ArgumentException("A role selector needs a role, such as role=button.", nameof(body));
+        }
+
+        string? name = null;
+        var exact = false;
+        var includeHidden = false;
+        Dictionary<string, string>? states = null;
+        for (var i = bracket < 0 ? body.Length : bracket; i < body.Length;)
+        {
+            if (char.IsWhiteSpace(body[i]))
+            {
+                i++;
+                continue;
+            }
+
+            if (body[i] != '[')
+            {
+                throw new ArgumentException($"Unexpected \"{body[i..]}\" in the role selector \"{body}\".", nameof(body));
+            }
+
+            var close = FindClosing(body, i, ']');
+            var attribute = body[(i + 1)..close].Trim();
+            i = close + 1;
+            var eq = attribute.IndexOf('=');
+            var key = (eq < 0 ? attribute : attribute[..eq]).Trim().ToLowerInvariant();
+            var value = eq < 0 ? null : attribute[(eq + 1)..].Trim();
+            switch (key)
+            {
+                case "name":
+                    name = Unquote(StripCaseFlag(value ?? throw new ArgumentException("[name] needs a value.", nameof(body))));
+                    break;
+                case "exact":
+                    exact = true;
+                    break;
+                case "include-hidden":
+                    includeHidden = value is null or "true";
+                    break;
+                case "level":
+                    (states ??= new())[key] = Unquote(value ?? throw new ArgumentException("[level] needs a number.", nameof(body)));
+                    break;
+                case "checked" or "disabled" or "expanded" or "pressed" or "selected":
+                    (states ??= new())[key] = value is null ? "true" : Unquote(value);
+                    break;
+                default:
+                    throw new ArgumentException($"Unknown role selector attribute \"{key}\".", nameof(body));
+            }
+        }
+
+        return new LocatorStep("role", Role: role, Name: name, Exact: exact)
+        {
+            States = states,
+            IncludeHidden = includeHidden,
+        };
+    }
+
+    private static string StripCaseFlag(string value)
+    {
+        if (value.EndsWith(" s", StringComparison.Ordinal))
+        {
+            throw new NotSupportedException("Case-sensitive role names are not supported.");
+        }
+
+        return value.EndsWith(" i", StringComparison.Ordinal) ? value[..^2].TrimEnd() : value;
+    }
+
+    private static string Unquote(string value) =>
+        value.Length >= 2 && (value[0] is '"' or '\'') && value[^1] == value[0] ? value[1..^1] : value;
+
+    /// <summary>The index of <paramref name="close"/> that ends the group opened at <paramref name="open"/>, skipping quoted text.</summary>
+    private static int FindClosing(string text, int open, char close)
+    {
+        char? quote = null;
+        for (var i = open + 1; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (quote is { } q)
+            {
+                if (c == q)
+                {
+                    quote = null;
+                }
+            }
+            else if (c is '"' or '\'')
+            {
+                quote = c;
+            }
+            else if (c == close)
+            {
+                return i;
+            }
+        }
+
+        throw new ArgumentException($"\"{text}\" has no closing '{close}'.", nameof(text));
     }
 
     /// <summary>Human-readable form used in error messages.</summary>
@@ -84,6 +318,7 @@ internal sealed record LocatorStep(
         "css" => $"css={Value}",
         "xpath" => $"xpath={Value}",
         "text" => Pattern is null ? $"text=\"{Value}\"" : $"text={Pattern}",
+        "visible" => Value == "false" ? "visible=false" : "visible",
         _ => Pattern is null ? $"{Kind}(\"{Value}\")" : $"{Kind}({Pattern})",
     };
 

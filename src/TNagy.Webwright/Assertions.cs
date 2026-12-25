@@ -32,6 +32,14 @@ public static class Assertions
         return new PageAssertions(page, negated: false, soft: null);
     }
 
+    /// <inheritdoc cref="Expect(Locator)"/>
+    /// <exception cref="ArgumentException"><paramref name="locator"/> is not one of this library's locators.</exception>
+    public static LocatorAssertions Expect(ILocator locator) => Expect(Concrete.Of<Locator>(locator, nameof(locator)));
+
+    /// <inheritdoc cref="Expect(Page)"/>
+    /// <exception cref="ArgumentException"><paramref name="page"/> is not one of this library's pages.</exception>
+    public static PageAssertions Expect(IPage page) => Expect(Concrete.Of<Page>(page, nameof(page)));
+
     /// <summary>Retries <paramref name="probe"/> until it reports a match whose polarity equals the expectation.</summary>
     internal static async Task VerifyAsync(
         string description,
@@ -119,6 +127,12 @@ public sealed class SoftAssertions
         ArgumentNullException.ThrowIfNull(page);
         return new PageAssertions(page, negated: false, this);
     }
+
+    /// <inheritdoc cref="Assertions.Expect(ILocator)"/>
+    public LocatorAssertions Expect(ILocator locator) => Expect(Concrete.Of<Locator>(locator, nameof(locator)));
+
+    /// <inheritdoc cref="Assertions.Expect(IPage)"/>
+    public PageAssertions Expect(IPage page) => Expect(Concrete.Of<Page>(page, nameof(page)));
 
     /// <summary>Throws an <see cref="AssertionException"/> listing every recorded failure, if there is any.</summary>
     public void AssertAll()

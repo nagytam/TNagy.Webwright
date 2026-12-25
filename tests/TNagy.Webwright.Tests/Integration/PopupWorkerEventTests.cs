@@ -81,7 +81,7 @@ public sealed class PopupWorkerEventTests : BrowserTestBase
     [TestMethod]
     public async Task PageError_ReportsUncaughtExceptionsFromThePageAndItsFrames()
     {
-        var errors = new List<PageError>();
+        var errors = new List<string>();
         Page.PageError += (_, e) => { lock (errors) { errors.Add(e); } };
         Server.Route("/failing", "<script>null.boom()</script>");
         Server.Route("/errors", $$"""
@@ -99,18 +99,18 @@ public sealed class PopupWorkerEventTests : BrowserTestBase
             _ => Task.FromResult(errors.Count >= 4 ? Attempt<bool>.Done(true) : Attempt<bool>.Pending($"{errors.Count} errors")),
             10_000,
             "waiting for errors");
-        PageError[] seen;
+        string[] seen;
         lock (errors)
         {
             seen = errors.ToArray();
         }
 
-        var range = seen.Single(e => e.Name == "RangeError");
-        Assert.AreEqual("out: of range", range.Message);
-        StringAssert.Contains(range.Stack, "/errors");
-        Assert.IsTrue(seen.Any(e => e is { Name: "", Message: "just text", Stack: null }));
-        Assert.IsTrue(seen.Any(e => e is { Name: "Error", Message: "rejected" }));
-        Assert.IsTrue(seen.Any(e => e.Name == "TypeError" && e.Message.Contains("boom", StringComparison.Ordinal)));
+        // The argument is the stack, or "Name: message" for an error without one.
+        var range = seen.Single(e => e.StartsWith("RangeError: out: of range", StringComparison.Ordinal));
+        StringAssert.Contains(range, "/errors");
+        Assert.IsTrue(seen.Contains("just text"));
+        Assert.IsTrue(seen.Any(e => e.StartsWith("Error: rejected", StringComparison.Ordinal)));
+        Assert.IsTrue(seen.Any(e => e.StartsWith("TypeError", StringComparison.Ordinal) && e.Contains("boom", StringComparison.Ordinal)));
     }
 
     [TestMethod]

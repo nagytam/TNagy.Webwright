@@ -32,6 +32,7 @@ public sealed class ContextTracing
 {
     private readonly BrowserContext _context;
     private TraceSession? _session;
+    private EventHandler<Request>? _requestHandler;
 
     internal ContextTracing(BrowserContext context) => _context = context;
 
@@ -47,7 +48,8 @@ public sealed class ContextTracing
             throw new WebwrightException("Tracing is already in progress.");
         }
 
-        _context.Request += session.OnRequest;
+        _requestHandler = (_, request) => session.OnRequest(request);
+        _context.Request += _requestHandler;
         await Task.WhenAll(_context.Pages.Select(page => AttachAsync(page, session, cancellationToken))).ConfigureAwait(false);
     }
 
@@ -56,7 +58,8 @@ public sealed class ContextTracing
     {
         var session = Interlocked.Exchange(ref _session, null)
             ?? throw new WebwrightException("Tracing has not been started.");
-        _context.Request -= session.OnRequest;
+        _context.Request -= _requestHandler;
+        _requestHandler = null;
         foreach (var page in _context.Pages)
         {
             if (path is not null && session.Options.Screenshots)

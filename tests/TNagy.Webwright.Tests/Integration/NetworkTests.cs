@@ -143,7 +143,7 @@ public sealed class NetworkEventTests : BrowserTestBase
         Route("/page", "<p></p>");
         await Page.GotoAsync(Url("/page"));
         var failed = new TaskCompletionSource<Request>();
-        Context.RequestFailed += r => failed.TrySetResult(r);
+        Context.RequestFailed += (_, r) => failed.TrySetResult(r);
 
         // Nothing listens on port 1.
         await Page.EvaluateAsync<bool>("fetch('http://localhost:1/x').then(() => true, () => false)");
@@ -166,7 +166,7 @@ public sealed class NetworkEventTests : BrowserTestBase
         Route("/from-popup", "popup");
         Route("/page", $"<iframe src='{Server.CrossSiteUrl(Path("/frame"))}'></iframe><script>new Worker('{Path("/worker.js")}'); window.open('{Path("/popup")}')</script>");
         var finished = new ConcurrentDictionary<string, Request>();
-        Context.RequestFinished += r => finished[r.Url[r.Url.LastIndexOf('/')..]] = r;
+        Context.RequestFinished += (_, r) => finished[r.Url[r.Url.LastIndexOf('/')..]] = r;
 
         await Page.GotoAsync(Url("/page"));
         var expected = new[] { "/frame", "/from-frame", "/frame-worker.js", "/from-frame-worker", "/worker.js", "/from-worker", "/popup", "/from-popup" };

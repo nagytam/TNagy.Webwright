@@ -46,7 +46,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
     Locator ILocatorScope.Locator(string selector) => Locate(selector);
 
     /// <summary>Finds elements inside the elements of this locator.</summary>
-    public Locator Locate(string selector) => Chain(LocatorStep.ParseSelector(selector));
+    public Locator Locate(string selector) => Chain(LocatorStep.ParseChain(selector).ToArray());
 
     /// <inheritdoc/>
     public Locator GetByText(string text, bool exact = false) => Chain(new LocatorStep("text", text, Exact: exact));
@@ -110,10 +110,12 @@ public sealed partial class Locator : ILocatorScope, ILocator
     public Locator GetByAltText(Regex text) => Chain(new LocatorStep("alt") { Pattern = JsRegex.From(text) });
 
     /// <inheritdoc/>
-    public Locator GetByTestId(string testId) => Chain(new LocatorStep("testid", testId, Exact: true));
+    public Locator GetByTestId(string testId) =>
+        Chain(new LocatorStep("testid", testId, Exact: true) { Attribute = Page.Context.Browser.Selectors.TestIdAttribute });
 
     /// <inheritdoc/>
-    public Locator GetByTestId(Regex testId) => Chain(new LocatorStep("testid") { Pattern = JsRegex.From(testId) });
+    public Locator GetByTestId(Regex testId) =>
+        Chain(new LocatorStep("testid") { Pattern = JsRegex.From(testId), Attribute = Page.Context.Browser.Selectors.TestIdAttribute });
 
     /// <inheritdoc/>
     public Locator GetByTitle(string text, bool exact = false) => Chain(new LocatorStep("title", text, Exact: exact));
@@ -134,19 +136,26 @@ public sealed partial class Locator : ILocatorScope, ILocator
     public Locator Filter(FilterOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (options is { HasText: null, HasTextRegex: null, HasNotText: null, HasNotTextRegex: null, Has: null, HasNot: null })
+        var steps = new List<LocatorStep>();
+        if (options is { HasText: not null } or { HasTextRegex: not null } or { HasNotText: not null }
+            or { HasNotTextRegex: not null } or { Has: not null } or { HasNot: not null })
         {
-            return this;
+            steps.Add(new LocatorStep("filter", HasText: options.HasText)
+            {
+                HasNotText = options.HasNotText,
+                HasTextPattern = options.HasTextRegex is { } has ? JsRegex.From(has) : null,
+                HasNotTextPattern = options.HasNotTextRegex is { } hasNot ? JsRegex.From(hasNot) : null,
+                Has = options.Has is null ? null : StepsOf(options.Has),
+                HasNot = options.HasNot is null ? null : StepsOf(options.HasNot),
+            });
         }
 
-        return Chain(new LocatorStep("filter", HasText: options.HasText)
+        if (options.Visible is { } visible)
         {
-            HasNotText = options.HasNotText,
-            HasTextPattern = options.HasTextRegex is { } has ? JsRegex.From(has) : null,
-            HasNotTextPattern = options.HasNotTextRegex is { } hasNot ? JsRegex.From(hasNot) : null,
-            Has = options.Has is null ? null : StepsOf(options.Has),
-            HasNot = options.HasNot is null ? null : StepsOf(options.HasNot),
-        });
+            steps.Add(new LocatorStep("visible", Value: visible ? "true" : "false"));
+        }
+
+        return steps.Count == 0 ? this : Chain(steps.ToArray());
     }
 
     /// <summary>Elements matched by both this locator and <paramref name="other"/>.</summary>
@@ -886,7 +895,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
         var secret = tracedValue is not null;
         try
         {
-            return await Waiter.PollAsync(ct => SafeAsync(async token =>
+            var result = await Waiter.PollAsync(ct => SafeAsync(async token =>
         {
             var (count, handle) = await ResolveAsync(token).ConfigureAwait(false);
             if (count == 0)
@@ -921,6 +930,8 @@ public sealed partial class Locator : ILocatorScope, ILocator
             var attempt = await perform(handle!, token).ConfigureAwait(false);
             return attempt.IsDone ? attempt : await BlockedAsync<T>(attempt.State, token).ConfigureAwait(false);
         }, ct), timeout ?? Page.DefaultTimeout, $"{action} {this}", cancellationToken).ConfigureAwait(false);
+            await Page.Context.Browser.SlowMoAsync(cancellationToken).ConfigureAwait(false);
+            return result;
         }
         catch (Exception ex) when (entry is not null)
         {

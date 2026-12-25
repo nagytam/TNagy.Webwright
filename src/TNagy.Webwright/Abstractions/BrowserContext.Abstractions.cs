@@ -1,3 +1,5 @@
+using TNagy.Webwright.Internal;
+
 namespace TNagy.Webwright;
 
 // Implementations of IBrowserContext whose results are typed as interfaces.
@@ -15,4 +17,21 @@ public sealed partial class BrowserContext
 
     async Task<IPage> IBrowserContext.RunAndWaitForPageAsync(Func<Task> action, double? timeout, CancellationToken cancellationToken) =>
         await RunAndWaitForPageAsync(action, timeout, cancellationToken).ConfigureAwait(false);
+
+    private readonly EventAdapters _interfaceEvents = new();
+
+    Task<CDPSession> IBrowserContext.NewCDPSessionAsync(IPage page, CancellationToken cancellationToken) =>
+        NewCDPSessionAsync(Concrete.Of<Page>(page, nameof(page)), cancellationToken);
+
+    event EventHandler<IPage>? IBrowserContext.Page
+    {
+        add => Page += _interfaceEvents.Add(nameof(Page), value, () => new EventHandler<Page>((s, e) => value!(s, e)));
+        remove => Page -= _interfaceEvents.Remove<EventHandler<Page>>(nameof(Page), value);
+    }
+
+    event EventHandler<IBrowserContext>? IBrowserContext.Close
+    {
+        add => Close += _interfaceEvents.Add(nameof(Close), value, () => new EventHandler<BrowserContext>((s, e) => value!(s, e)));
+        remove => Close -= _interfaceEvents.Remove<EventHandler<BrowserContext>>(nameof(Close), value);
+    }
 }

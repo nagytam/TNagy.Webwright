@@ -11,7 +11,7 @@ public sealed partial class BrowserContext
     private string? _downloadDirectory;
 
     /// <summary>Raised when a page of the context starts a download.</summary>
-    public event Action<Download>? Download;
+    public event EventHandler<Download>? Download;
 
     internal string? DownloadDirectory => _downloadDirectory;
 
@@ -61,7 +61,7 @@ public sealed partial class BrowserContext
         }
 
         page.RaiseDownload(download);
-        _ = Task.Run(() => EventWaiter.Raise(Download, download));
+        _ = Task.Run(() => EventWaiter.RaiseEvent(Download, this, download));
         return download;
     }
 

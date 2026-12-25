@@ -54,11 +54,11 @@ public sealed class StorageState
 }
 
 /// <summary>Options for <see cref="BrowserContext.StorageStateAsync"/>.</summary>
-public sealed class StorageStateOptions
+public sealed class BrowserContextStorageStateOptions
 {
     /// <summary>When set, the state is also written to this file.</summary>
     public string? Path { get; set; }
 
     /// <summary>Include IndexedDB databases.</summary>
-    public bool IndexedDb { get; set; }
+    public bool IndexedDB { get; set; }
 }

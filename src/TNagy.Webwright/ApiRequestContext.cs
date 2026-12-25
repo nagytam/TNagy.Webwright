@@ -175,7 +175,7 @@ public sealed class ApiRequestContext : IAsyncDisposable
     /// The cookies of this client. For <see cref="BrowserContext.ApiRequest"/> this is the context's
     /// <see cref="BrowserContext.StorageStateAsync"/>.
     /// </summary>
-    public async Task<StorageState> StorageStateAsync(StorageStateOptions? options = null, CancellationToken cancellationToken = default)
+    public async Task<string> StorageStateAsync(BrowserContextStorageStateOptions? options = null, CancellationToken cancellationToken = default)
     {
         if (BrowserContext is { } context)
         {
@@ -192,7 +192,7 @@ public sealed class ApiRequestContext : IAsyncDisposable
             await state.SaveAsync(path, cancellationToken).ConfigureAwait(false);
         }
 
-        return state;
+        return state.ToJson();
     }
 
     public Task<ApiResponse> GetAsync(string url, ApiRequestOptions? options = null, CancellationToken cancellationToken = default) =>

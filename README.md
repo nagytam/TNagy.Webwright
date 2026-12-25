@@ -5,6 +5,8 @@ It drives Chrome and Microsoft Edge directly over the Chrome DevTools Protocol (
 Node.js dependency and no bundled browser: it uses a browser installed on your machine, or one you
 ask it to download.
 
+Coming from Microsoft.Playwright? See [Migrating from Playwright for .NET](#migrating-from-playwright-for-net).
+
 ## Requirements
 
 - .NET SDK 11 (the library and tests target `net11.0`)
@@ -131,7 +133,7 @@ Two other ways to start:
 | Capture | `Page.ScreenshotAsync` (full page, clip, mask, JPEG), `Locator.ScreenshotAsync`, `Page.PdfAsync`, video via `RecordVideoDir` |
 | Network | `RouteAsync` on a page or context (fulfill, continue, abort, fallback, fetch), request/response events and waits, WebSocket frames, `Page.RouteWebSocketAsync` (mocked sockets), `StartHar`, `RouteFromHarAsync`, `SetOfflineAsync`, `EmulateNetworkConditionsAsync` with `NetworkPresets` |
 | API testing | `Playwright.ApiRequest.NewContextAsync`, `BrowserContext.ApiRequest` (shares cookies) |
-| Cookies and storage | `AddCookiesAsync`, `CookiesAsync`, `ClearCookiesAsync`, `StorageStateAsync`, `Page.LocalStorage`, `SessionStorage`, `IndexedDb`, `CacheStorage`, `SiteStorage` |
+| Cookies and storage | `AddCookiesAsync`, `CookiesAsync`, `ClearCookiesAsync`, `StorageStateAsync` (JSON), `SetStorageStateAsync`, `Page.LocalStorage`, `SessionStorage`, `IndexedDb`, `CacheStorage`, `SiteStorage` |
 | Permissions and dialogs | `GrantPermissionsAsync`, `ClearPermissionsAsync`, `Dialog`, `Console`, `PageError` |
 | Emulation and time | `EmulateMediaAsync`, `SetViewportSizeAsync`, `SetCpuThrottlingRateAsync`, `BrowserContext.Clock` |
 | Devices | `Page.Devices` (geolocation, orientation, sensors, Bluetooth adapter), `Page.AddVirtualAuthenticatorAsync` (WebAuthn) |
@@ -192,31 +194,178 @@ Override `LaunchOptions`, `ContextOptions`, `TraceOnFailure` (on by default) or
 
 ## Playwright compatibility
 
-The API follows Playwright for .NET where it can. Code written against Playwright compiles here
-in most places, and these are the points where it does not, or where this library goes further.
+The API is modelled on Playwright for .NET: the same object model, locators, auto-waiting, strict mode and retrying
+assertions, with mostly the same method names. It is **not a drop-in replacement**. Expect to change the namespace,
+some types and option names, and to find that a few members do not exist. The comparisons here are against
+Microsoft.Playwright 1.66.
+
+### What carries over
+
+- `Playwright.CreateAsync`, `Chromium.LaunchAsync`, `NewContextAsync`, `NewPageAsync` and `GotoAsync`.
+- `Locator(selector)` on pages and frames, `GetByRole`, `GetByText`, `GetByLabel`, `GetByPlaceholder`,
+  `GetByAltText`, `GetByTitle`, `GetByTestId`, `FrameLocator`, `First`, `Last`, `Nth`, `Filter`, `And` and `Or`.
+- The common actions, and most `Expect(...)` assertions on pages and locators.
+- Actions wait for their element and fail when a locator matches several. Assertions retry, for 5 s by default.
+- Dialogs are dismissed when nothing handles `Dialog`.
+- Device names in `playwright.Devices`.
 
 ### Interfaces
 
 `IPlaywright`, `IBrowserType`, `IBrowser`, `IBrowserContext`, `IPage`, `IFrame`, `ILocator`, `IMouse` and
-`IKeyboard` are public. The concrete classes implement them, so code typed to the interface works with
-either. `IPage` and `IBrowserContext` also declare `RouteWebSocketAsync`, and `IBrowserContext` declares
-`RouteAsync`. `ILocator` declares `Locator(string)`, the Playwright name for `Locate`.
+`IKeyboard` are public. They declare the members that the classes share with Playwright, and `Expect` accepts `IPage`
+and `ILocator`, so code can be typed to the interfaces, with these limits:
 
-### Matching names and shapes
+- Members that only this library has, such as device emulation, storage inspectors and audits, are generally on the
+  classes only.
+- `IFrameLocator`, `IRoute`, `IRequest`, `IResponse`, `IDialog`, `IDownload` and other such types do not exist. Use
+  `FrameLocator`, `Route`, `Request` and so on.
+- `FilterOptions.Has`, `FilterOptions.HasNot` and `ScreenshotOptions.Mask` take a `Locator`, so cast an `ILocator`
+  for them: `(Locator)row`.
+- The interfaces cannot be mixed with other implementations: passing a test fake to `And`, `Or`, `DragToAsync`,
+  `AddLocatorHandlerAsync` or `Expect` throws an `ArgumentException`.
 
-| Playwright | Here | Notes |
-| --- | --- | --- |
-| `GetByRole(AriaRole.Tab)` | `GetByRole(AriaRole role, GetByRoleOptions?)` | The string overload stays. `AriaRole` members are the lowercase role names. |
-| `GetByLabel("x", new GetByLabelOptions { Exact = true })` | `GetByLabel(string, GetByLabelOptions)` | The `bool exact` overload stays. |
-| `Expect(x).ToBeVisibleAsync(new() { Timeout = 5_000 })` | An `AssertionOptions` overload on every assertion that takes a timeout | The `double? timeout` overloads stay. A bare `null` second argument is ambiguous, so cast it: `(AssertionOptions?)null`. |
-| `locator.First`, `locator.Last` | Properties | Breaking change from the methods `First()` and `Last()`. |
-| `locator.SelectOptionAsync(new SelectOptionValue { Label = "Apple" })` | `SelectOptionValue { Value, Label, Index }` overloads | A string still selects by value or label. |
-| `locator.EvaluateAsync("el => ...")` | Non-generic overload returning `JsonElement?` | Also on `Page`, `Frame` and `ILocator`. |
-| `Page.RouteWebSocketAsync`, `BrowserContext.RouteWebSocketAsync` | Both exist | Context routes cover every page, including pages opened later. |
+## Migrating from Playwright for .NET
 
-### Events
+### Before you start
 
-Page events use Playwright's names, and their handlers take the sender and the argument:
+These have no equivalent here. If you depend on one, stay on Playwright for that code:
+
+- Firefox and WebKit.
+- Connecting to a Playwright server (`ConnectAsync`). `ConnectOverCDPAsync` works.
+- Custom selector engines (`Selectors.RegisterAsync`). `Playwright.Selectors.SetTestIdAttribute` works; the default is `data-testid`.
+- `trace.zip` and the Playwright trace viewer. Traces are HTML files.
+- xUnit and NUnit base classes.
+- Forwarding a routed WebSocket to the server (`ConnectToServer`).
+
+See also [Known gaps](#known-gaps).
+
+### 1. Replace the packages and namespaces
+
+Remove the `Microsoft.Playwright` packages and add the library (the MSTest helpers are not published as a package,
+so reference their project):
+
+```bash
+dotnet add package TNagy.Webwright
+```
+
+The library needs `net11.0`. Then replace the namespaces:
+
+| Playwright | Here |
+| --- | --- |
+| `using Microsoft.Playwright;` | `using TNagy.Webwright;` |
+| `using Microsoft.Playwright.MSTest;` | `using TNagy.Webwright.MSTest;` |
+| `using static Microsoft.Playwright.Assertions;` | `using static TNagy.Webwright.Assertions;` |
+
+There is no `playwright.ps1 install` step. An installed Chrome or Edge is used, or `ChromeInstaller` downloads one
+(see [Browsers](#browsers)).
+
+### 2. Change the other declared types
+
+`IPage`, `ILocator`, `IFrame`, `IBrowserContext`, `IBrowser` and `IPlaywright` can stay. For types without an
+interface, drop the `I`: `IRoute` is `Route`, `IResponse` is `Response`, `IFrameLocator` is `FrameLocator`, and so on.
+See [Interfaces](#interfaces).
+
+`IPlaywright` is `IAsyncDisposable`, so write `await using var playwright`, not `using`.
+
+### 3. Rename option classes
+
+Playwright has an options class per method; here they are shared. Target-typed `new() { … }` needs no change unless
+listed in step 4.
+
+| Playwright | Here |
+| --- | --- |
+| `PageClickOptions`, `LocatorClickOptions` | `ClickOptions` |
+| `…FillOptions`, `…HoverOptions`, `…CheckOptions`, `…PressOptions` | `ActionOptions` |
+| `PageGotoOptions`, `PageReloadOptions` | `GotoOptions` |
+| `PageScreenshotOptions`, `LocatorScreenshotOptions` | `ScreenshotOptions` |
+| `…GetByRoleOptions` | `GetByRoleOptions` |
+| `LocatorFilterOptions` | `FilterOptions` |
+| `LocatorWaitForOptions`, `PageWaitForSelectorOptions` | `WaitForOptions`, with `WaitForState` for `WaitForSelectorState` |
+| `LocatorAssertionsTo…Options`, `PageAssertionsTo…Options` | `AssertionOptions` |
+| `TracingStartOptions` | `ContextTracingOptions` |
+| `BrowserTypeLaunchOptions`, `BrowserNewContextOptions`, `RouteFulfillOptions` | Unchanged names |
+
+### 4. Fix what still does not compile
+
+| Playwright | Here |
+| --- | --- |
+| `GetByLabel("x", new() { Exact = true })` | `GetByLabel("x", exact: true)` (the `new()` form is ambiguous) |
+| `GetByText("x", new() { Exact = true })`, same for `GetByPlaceholder`, `GetByAltText`, `GetByTitle` | `GetByText("x", exact: true)` |
+| `new LaunchOptions { SlowMo = 50 }` | `new BrowserTypeLaunchOptions { SlowMo = 50 }`, applied after each locator action (not after direct `Keyboard` or `Mouse` calls) |
+| `BaseURL`, `IgnoreHTTPSErrors`, `ExtraHTTPHeaders` | `BaseUrl`, `IgnoreHttpsErrors`, `ExtraHttpHeaders` |
+| `ViewportSize = new() { Width = 800, Height = 600 }` | `ViewportSize = new(800, 600)` |
+| `SetViewportSizeAsync(800, 600)` | `SetViewportSizeAsync(new ViewportSize(800, 600))` |
+| `ViewportSize.NoViewport` | `null` |
+| `Position = new() { X = 1, Y = 2 }` | `Position = new(1, 2)` |
+| `Modifiers = new[] { KeyboardModifier.Shift }` | `Modifiers = KeyModifiers.Shift` (combine with `\|`) |
+| `WaitForURLAsync` | `WaitForUrlAsync` |
+| `Keyboard.PressAsync(key, new() { Delay = 100 })` | `Keyboard.PressAsync(key, delayMs: 100)` |
+| `Keyboard.TypeAsync(text, new() { Delay = 100 })` | `Keyboard.TypeAsync(text, delayMs: 100)` |
+| `Mouse.MoveAsync(x, y, new() { Steps = 5 })` | `Mouse.MoveAsync(x, y, steps: 5)` |
+| `Tracing.StopAsync(new() { Path = "t.zip" })` | `Tracing.StopAsync("trace.html")` |
+| `page.APIRequest`, `playwright.APIRequest` | `ApiRequest` (on `BrowserContext` and `Playwright`) |
+| `page.Load`, `page.DOMContentLoaded` events | `page.WaitForLoadStateAsync(...)` |
+| `Frame.ClickAsync(selector)` and other selector shortcuts on frames | `frame.Locator(selector).ClickAsync()` |
+| `locator.Locator(selector)` on a `Locator` (on an `ILocator` it works) | `locator.Locate(selector)` |
+
+For example, this Playwright code:
+
+```csharp
+using Microsoft.Playwright;
+using static Microsoft.Playwright.Assertions;
+
+using var playwright = await Playwright.CreateAsync();
+await using var browser = await playwright.Chromium.LaunchAsync();
+IPage page = await browser.NewPageAsync(new() { BaseURL = "https://example.com" });
+
+await page.GotoAsync("/");
+ILocator link = page.Locator("body").Locator("a");
+await Expect(link).ToBeVisibleAsync();
+await page.GetByText("Learn more", new() { Exact = true }).ClickAsync();
+```
+
+becomes:
+
+```csharp
+using TNagy.Webwright;
+using static TNagy.Webwright.Assertions;
+
+await using var playwright = await Playwright.CreateAsync();
+await using var browser = await playwright.Chromium.LaunchAsync();
+IPage page = await browser.NewPageAsync(new() { BaseUrl = "https://example.com" });
+
+await page.GotoAsync("/");
+ILocator link = page.Locator("body").Locator("a");
+await Expect(link).ToBeVisibleAsync();
+await page.GetByText("Learn more", exact: true).ClickAsync();
+```
+
+### 5. Check what compiles but behaves differently
+
+- **Timeouts throw `WebwrightTimeoutException`, which derives from `System.TimeoutException` as Playwright's does.**
+  Code that caught `WebwrightException` for timeouts must catch `TimeoutException` now. Other errors derive from
+  `WebwrightException`, not `PlaywrightException`.
+- **Selectors** are CSS, `xpath=`, a leading `//`, `text=`, and `role=` with `[name=…]`, `[exact]`, `[level=n]` and
+  the state attributes such as `[checked]`. They chain with `>>`, and `:visible`, `:has-text()` and
+  `:has-not-text()` narrow a part. Other Playwright engines, such as `id=` or `internal:` selectors, are read as CSS
+  and fail there.
+- `PageError` passes the error's stack, or `Name: message` when there is no stack, as a string.
+  `ConsoleMessage` has `Type`, `Text`, `Location`, `Timestamp` and `Page`.
+- Videos are Motion JPEG AVI files.
+- A page that opens while a context WebSocket route is being added can run that route's handler twice.
+
+### 6. Move the tests
+
+`PageTest`, `ContextTest` and `BrowserTest` exist for MSTest, with these differences:
+
+- Options are properties to override, `protected override BrowserNewContextOptions ContextOptions => new() { … };`,
+  where Playwright has a `ContextOptions()` method.
+- Settings come from `LaunchOptions`, not from `.runsettings` or variables such as `HEADED` and `BROWSER`.
+- A failed test attaches screenshots and a trace by itself; remove your own code for that.
+
+## Changes from the previous version
+
+Page events were renamed to Playwright's names, and their handlers take the sender and the argument:
 
 ```csharp
 page.Console += (_, message) => Console.WriteLine(message.Text);
@@ -231,24 +380,34 @@ page.Dialog += async (_, dialog) => await dialog.AcceptAsync();
 | `Crashed` | `Crash` |
 | `WorkerCreated` | `Worker` |
 
-`Worker`, `WebSocket` and `BrowserContext` events keep their earlier names and one-argument handlers.
+`Worker`, `WebSocket` and `RouteHandlerFailed` keep one-argument handlers. The request, response, page, download,
+service worker, close and console events of `BrowserContext`, and `Browser.Disconnected`, take the sender as in
+Playwright: `context.Request += (_, request) => …`. The context's `ServiceWorkerCreated` is now `ServiceWorker`.
 
-### Differences from Playwright
+Storage state follows Playwright too: `StorageStateAsync` returns the JSON text, `StorageStateOptions` is now
+`BrowserContextStorageStateOptions` with `IndexedDB`, and `StorageState.Parse` reads the text back:
 
-- `GetByRole`, `GetByLabel` and the other locator factories on the concrete `Page`, `Frame` and `Locator`
-  classes return `Locator`. Playwright returns `ILocator`. Type the variable as `ILocator` to get the
-  interface. The concrete return type stays because callers use members only `Locator` has.
-- `PageError` passes this library's `PageError` object. Playwright passes a string.
-- `IPage` exposes the `Console` and `PageError` events. The other page events are on the concrete `Page`.
-- `ILocator` has the non-generic `EvaluateAsync` but no generic `EvaluateAsync<T>`. Use the concrete
-  `Locator` for the generic form.
-- A page that opens while a context WebSocket route is being added can run that route's handler twice.
+```csharp
+var json = await context.StorageStateAsync(new() { Path = "state.json" });
+var state = StorageState.Parse(json);
+await otherContext.SetStorageStateAsync("state.json");
+```
 
-## Changes from the previous version
+Other changes:
 
 - `First` and `Last` are properties, not methods: `locator.First.ClickAsync()`.
-- Page events were renamed to Playwright's names, and take `(sender, argument)` handlers. See
-  [Playwright compatibility](#playwright-compatibility).
+- `PageError` is a string (see [Migrating](#migrating-from-playwright-for-net)); `WebwrightTimeoutException` derives
+  from `TimeoutException`.
+- New on `Page`: `WaitForTimeoutAsync`, `PauseAsync` (waits for Enter in the console, and returns at once when the
+  input is redirected), `BringToFrontAsync`, `WaitForNavigationAsync` and `RunAndWaitForNavigationAsync` (main frame
+  only; they do not return the response), and selector shortcuts for `DblClickAsync`, `TapAsync`, `FocusAsync`,
+  `SetCheckedAsync`, `GetAttributeAsync`, `InnerHTMLAsync`, `InputValueAsync`, `IsCheckedAsync`, `IsEnabledAsync`,
+  `IsDisabledAsync`, `IsEditableAsync` and `IsHiddenAsync`. `Frame` has `WaitForTimeoutAsync`.
+- New on `Mouse`: `DblClickAsync(x, y, options)`. `Keyboard.PressAsync(key, delayMs)` waits between the key down and up.
+- `FilterOptions.Visible` narrows to visible or hidden elements, and `BrowserTypeLaunchOptions.SlowMo` delays each
+  locator action.
+- `Playwright.Selectors.SetTestIdAttribute` changes the attribute that `GetByTestId` reads. Locators made before the
+  call keep the old attribute.
 - `WaitForFunctionAsync` calls the expression when it is a function and awaits promises, like `EvaluateAsync`.
 - Timeouts now also end a call that the page does not answer.
 - Closing the page that `Browser.NewPageAsync` returned closes its context too, unless the context has other
@@ -341,7 +500,10 @@ pages opened later. Messages the page sends before `OnMessage` is set are kept a
 ## Known gaps
 
 - WebSocket routes cannot forward to a real server (Playwright's `ConnectToServer`). A mocked socket never connects.
-- `ClickOptions.Delay` is the only action delay. Keyboard presses have no delay option.
+- `SlowMo` and `ClickOptions.Delay` are the only delays on actions. `SlowMo` does not apply to direct `Keyboard` and
+  `Mouse` calls, and `Keyboard.PressAsync` and `TypeAsync` take a `delayMs` parameter instead of options.
+- Frames have no selector shortcuts beyond the ones they already had, and no navigation waits. Use the page's.
+- The interfaces do not yet declare the new `Page` waits and shortcuts; they are on the class only.
 - Aria snapshots list elements with their role, name and states only. Text that is not a name is not included,
   and templates match structure, not exact text.
 - Firefox and WebKit are not supported. Device presets emulate screen, touch and user agent in

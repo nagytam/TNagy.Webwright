@@ -114,7 +114,7 @@ public sealed partial class TracingTests : BrowserTestBase
 
         var viewer = await Context.NewPageAsync();
         var requests = new List<string>();
-        Context.Request += r => { lock (requests) { requests.Add(r.Url); } };
+        Context.Request += (_, r) => { lock (requests) { requests.Add(r.Url); } };
         await viewer.GotoAsync(new Uri(_path).AbsoluteUri);
         await Assertions.Expect(viewer.Locator("#title")).ToHaveTextAsync("TNagy.Webwright trace");
         await viewer.GetByText("goto", exact: true).ClickAsync();

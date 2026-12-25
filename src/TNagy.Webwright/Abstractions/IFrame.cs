@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace TNagy.Webwright;
 
 /// <summary>A frame of a page. Elements are found with the same methods as on <see cref="IPage"/>.</summary>
@@ -68,4 +70,43 @@ public interface IFrame
 
     /// <summary>Evaluates a JavaScript function with an argument in this frame and returns its JSON value.</summary>
     Task<System.Text.Json.JsonElement?> EvaluateAsync(string expression, object? arg, CancellationToken cancellationToken = default);
+
+    /// <summary>Adds a script element to the document and waits for it to load.</summary>
+    Task<ElementHandle> AddScriptTagAsync(ScriptTagOptions options, CancellationToken cancellationToken = default);
+
+    /// <summary>Adds a stylesheet link or style element to the document and waits for it to load.</summary>
+    Task<ElementHandle> AddStyleTagAsync(StyleTagOptions options, CancellationToken cancellationToken = default);
+
+    /// <summary>The frames directly inside this one.</summary>
+    IReadOnlyList<IFrame> ChildFrames { get; }
+
+    /// <inheritdoc cref="Page.EvaluateHandleAsync"/>
+    Task<JSHandle> EvaluateHandleAsync(string expression, object? arg = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Enters an iframe of this frame.</summary>
+    FrameLocator FrameLocator(string selector);
+
+    /// <inheritdoc/>
+    ILocator GetByAltText(Regex text);
+
+    /// <inheritdoc/>
+    ILocator GetByAltText(string text, bool exact = false);
+
+    /// <inheritdoc/>
+    ILocator GetByLabel(Regex text);
+
+    /// <inheritdoc/>
+    ILocator GetByPlaceholder(Regex text);
+
+    /// <inheritdoc/>
+    ILocator GetByTestId(Regex testId);
+
+    /// <inheritdoc/>
+    ILocator GetByText(Regex text);
+
+    /// <inheritdoc/>
+    ILocator GetByTitle(Regex text);
+
+    /// <summary>Waits until a JavaScript expression evaluates to a truthy value in this frame.</summary>
+    Task WaitForFunctionAsync(string expression, double? timeout = null, CancellationToken cancellationToken = default);
 }

@@ -553,7 +553,7 @@ public sealed class ProfileCleanupTests
         Assert.IsTrue(Directory.Exists(profile));
         var disconnects = 0;
         var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        browser.Disconnected += () =>
+        browser.Disconnected += (_, _) =>
         {
             Interlocked.Increment(ref disconnects);
             disconnected.TrySetResult();

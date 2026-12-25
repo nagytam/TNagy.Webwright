@@ -53,6 +53,7 @@ public sealed partial class BrowserType : IBrowserType
             ChromiumSandbox = options.ChromiumSandbox,
             Proxy = options.Proxy,
             FakeMedia = options.FakeMedia,
+            SlowMo = options.SlowMo,
         };
         foreach (var argument in options.Args)
         {
@@ -113,7 +114,7 @@ public sealed partial class BrowserType : IBrowserType
             var webSocketUrl = await ResolveEndpointAsync(endpointUrl, options, timeout.Token).ConfigureAwait(false);
             var transport = await WebSocketTransport.ConnectAsync(webSocketUrl, timeout.Token, options.Headers).ConfigureAwait(false);
             connection = new CdpConnection(transport);
-            browser = new Browser(connection, null, ownsUserDataDir: false);
+            browser = new Browser(connection, null, ownsUserDataDir: false) { Selectors = _owner.Selectors };
             await browser.InitializeAsync(timeout.Token, new BrowserNewContextOptions { ViewportSize = null, ColorScheme = ColorScheme.NoOverride }).ConfigureAwait(false);
             if (options.AcceptDownloads)
             {
@@ -192,7 +193,7 @@ public sealed partial class BrowserType : IBrowserType
             var transport = await WebSocketTransport.ConnectAsync(process.WebSocketUrl, cancellationToken).ConfigureAwait(false);
             connection = new CdpConnection(transport);
 
-            var browser = new Browser(connection, process, ownsUserDataDir) { Proxy = options.Proxy };
+            var browser = new Browser(connection, process, ownsUserDataDir) { Proxy = options.Proxy, SlowMo = options.SlowMo ?? 0, Selectors = _owner.Selectors };
             await browser.InitializeAsync(cancellationToken, persistent).ConfigureAwait(false);
             _owner.Track(browser);
             return browser;

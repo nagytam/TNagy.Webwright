@@ -64,6 +64,14 @@ public sealed class Mouse : IMouse
         await Dispatch("mouseReleased", button, _buttons, clickCount, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Double-clicks at a point. The <see cref="ClickOptions.ClickCount"/> of <paramref name="options"/> is set to 2.</summary>
+    public Task DblClickAsync(double x, double y, ClickOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        options ??= new ClickOptions();
+        options.ClickCount = 2;
+        return ClickAsync(x, y, options, cancellationToken);
+    }
+
     /// <summary>Moves to a point and clicks it (use <see cref="ClickOptions.ClickCount"/> = 2 for a double click).</summary>
     public async Task ClickAsync(double x, double y, ClickOptions? options = null, CancellationToken cancellationToken = default)
     {

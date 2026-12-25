@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace TNagy.Webwright;
 
 /// <summary>A way to find elements, which waits for them before acting on them. Locators are lazy: they find the
@@ -141,4 +143,110 @@ public interface ILocator
 
     /// <summary>Runs a JavaScript function with the element and <paramref name="arg"/> and returns its JSON value.</summary>
     Task<System.Text.Json.JsonElement?> EvaluateAsync(string functionDeclaration, object? arg, double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>The <c>innerText</c> of every matching element, right now. Does not wait.</summary>
+    Task<IReadOnlyList<string>> AllInnerTextsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The <c>textContent</c> of every matching element, right now. Does not wait.</summary>
+    Task<IReadOnlyList<string>> AllTextContentsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Elements matched by both this locator and <paramref name="other"/>.</summary>
+    ILocator And(ILocator other);
+
+    /// <summary>
+    /// The ARIA snapshot of the element: one line per accessible node, with its role, name and states, children indented.
+    /// Use it to assert structure with <see cref="LocatorAssertions.ToMatchAriaSnapshotAsync(string, double?, CancellationToken)"/>.
+    /// </summary>
+    Task<string> AriaSnapshotAsync(double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Removes keyboard focus from the element.</summary>
+    Task BlurAsync(double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>The document inside this iframe element.</summary>
+    FrameLocator ContentFrame { get; }
+
+    /// <summary>
+    /// Dispatches a DOM event on the element, without any actionability checks. The event class follows the type
+    /// (MouseEvent for "click", KeyboardEvent for "keydown", and so on); it bubbles, is cancelable and composed
+    /// unless <paramref name="eventInit"/> says otherwise.
+    /// </summary>
+    Task DispatchEventAsync(string type, object? eventInit = null, double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Drags this element onto <paramref name="target"/> with the mouse. Works for pointer-driven widgets
+    /// and for native HTML5 drag and drop (<c>draggable</c> elements).
+    /// </summary>
+    Task DragToAsync(ILocator target, DragOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>A handle to the element the locator matches now, waiting for there to be one.</summary>
+    Task<ElementHandle> ElementHandleAsync(double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs a JavaScript function with the element as its argument, e.g. <c>"el =&gt; el.dataset.id"</c>.</summary>
+    Task<T?> EvaluateAsync<T>(string functionDeclaration, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs a JavaScript function with the element and <paramref name="arg"/>, e.g. <c>"(el, name) =&gt; el.getAttribute(name)"</c>.</summary>
+    Task<T?> EvaluateAsync<T>(string functionDeclaration, object? arg, double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Like <see cref="EvaluateAsync{T}(string, object?, double?, CancellationToken)"/>, returning a reference to the result.</summary>
+    Task<JSHandle> EvaluateHandleAsync(string functionDeclaration, object? arg = null, double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Enters an iframe inside the elements of this locator.</summary>
+    FrameLocator FrameLocator(string selector);
+
+    /// <inheritdoc/>
+    ILocator GetByAltText(Regex text);
+
+    /// <inheritdoc/>
+    ILocator GetByAltText(string text, bool exact = false);
+
+    /// <inheritdoc/>
+    ILocator GetByLabel(Regex text);
+
+    /// <inheritdoc/>
+    ILocator GetByPlaceholder(Regex text);
+
+    /// <inheritdoc/>
+    ILocator GetByTestId(Regex testId);
+
+    /// <summary>Elements whose whitespace-normalized text matches. The expression is evaluated by the page's JavaScript engine.</summary>
+    ILocator GetByText(Regex text);
+
+    /// <inheritdoc/>
+    ILocator GetByTitle(Regex text);
+
+    /// <summary>Elements matched by this locator, <paramref name="other"/>, or both, in document order.</summary>
+    ILocator Or(ILocator other);
+
+    /// <summary>Focuses the element and sends a key press per character, so keyboard handlers run. Prefer <see cref="FillAsync"/> to just set a value.</summary>
+    Task PressSequentiallyAsync(string text, TypeOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Selects options of a select element by value or label. Returns the selected values.</summary>
+    Task<IReadOnlyList<string>> SelectOptionAsync(string[] values, ActionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Selects options of a select element, each matching a value, label or index. Returns the selected values.</summary>
+    Task<IReadOnlyList<string>> SelectOptionAsync(SelectOptionValue[] options, ActionOptions? actionOptions = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Selects all of the element's text, once it is visible.</summary>
+    Task SelectTextAsync(ActionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Selects the file of an <c>&lt;input type=file&gt;</c>, or of the input a matched label belongs to. The element
+    /// need not be visible. An empty list clears the selection.
+    /// </summary>
+    Task SetInputFilesAsync(string path, double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <inheritdoc cref="SetInputFilesAsync(string, double?, CancellationToken)"/>
+    Task SetInputFilesAsync(IEnumerable<string> paths, double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <inheritdoc cref="SetInputFilesAsync(string, double?, CancellationToken)"/>
+    Task SetInputFilesAsync(FilePayload file, double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <inheritdoc cref="SetInputFilesAsync(string, double?, CancellationToken)"/>
+    Task SetInputFilesAsync(IEnumerable<FilePayload> files, double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Taps the element with touch input. Requires touch emulation (<see cref="Touchscreen.EnableAsync"/>).</summary>
+    Task TapAsync(ActionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits for the element to reach <see cref="WaitForOptions.State"/>.</summary>
+    Task WaitForAsync(WaitForOptions? options = null, CancellationToken cancellationToken = default);
 }

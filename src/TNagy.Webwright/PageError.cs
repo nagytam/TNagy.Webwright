@@ -8,6 +8,9 @@ namespace TNagy.Webwright;
 /// <param name="Stack">The stack trace, when the thrown value has one.</param>
 public sealed record PageError(string Name, string Message, string? Stack)
 {
+    /// <summary>The stack when there is one, otherwise "Name: Message". This is what <see cref="Page.PageError"/> passes.</summary>
+    public override string ToString() => Stack ?? (Name.Length == 0 ? Message : $"{Name}: {Message}");
+
     internal static PageError Parse(JsonElement parameters)
     {
         var details = parameters.GetProperty("exceptionDetails");
