@@ -348,11 +348,19 @@ public sealed class EmulationTests : BrowserTestBase
         var page = await context.NewPageAsync();
         page.SetDefaultTimeout(10_000);
         var statuses = new System.Collections.Concurrent.ConcurrentQueue<int>();
-        page.Response += (_, r) => statuses.Enqueue(r.Status);
+        // Only the requested document counts: an unrelated response, such as a favicon, is not the 401 under test.
+        var privateUrl = Server.Url("/private");
+        page.Response += (_, r) =>
+        {
+            if (r.Url == privateUrl)
+            {
+                statuses.Enqueue(r.Status);
+            }
+        };
 
         try
         {
-            await page.GotoAsync(Server.Url("/private"));
+            await page.GotoAsync(privateUrl);
         }
         catch (NavigationException)
         {
@@ -360,7 +368,7 @@ public sealed class EmulationTests : BrowserTestBase
         }
 
         Assert.IsFalse(statuses.Contains(200));
-        Assert.AreEqual(401, (await context.ApiRequest.GetAsync(Server.Url("/private"))).Status);
+        Assert.AreEqual(401, (await context.ApiRequest.GetAsync(privateUrl)).Status);
     }
 
     [TestMethod]

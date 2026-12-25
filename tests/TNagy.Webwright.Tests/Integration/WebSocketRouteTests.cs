@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using TNagy.Webwright.Tests.Infrastructure;
 
@@ -20,11 +21,16 @@ new Promise((resolve, reject) => {
     [TestMethod]
     public async Task Route_AnswersMessagesTheRouteSends()
     {
-        var seen = new List<string>();
+        var seen = new ConcurrentQueue<string>();
+        var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         await Page.RouteWebSocketAsync("ws://mock.test/chat", route =>
         {
             route.Send("welcome");
-            route.OnMessage(frame => seen.Add(frame.Text!));
+            route.OnMessage(frame =>
+            {
+                seen.Enqueue(frame.Text!);
+                received.TrySetResult(frame.Text!);
+            });
         });
         await SetHtmlAsync("<p>chat</p>");
 
@@ -33,6 +39,8 @@ new Promise((resolve, reject) => {
             .Replace("MESSAGE", "'hello'", StringComparison.Ordinal));
 
         Assert.AreEqual("welcome", reply);
+        // The page sends its message on a separate call, so it can reach the route after the reply has arrived.
+        Assert.AreEqual("hello", await received.Task.WaitAsync(TimeSpan.FromSeconds(10)));
         Assert.AreEqual(1, seen.Count(s => s == "hello"));
     }
 
