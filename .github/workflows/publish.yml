@@ -1,0 +1,68 @@
+name: Publish NuGet package
+
+# Publishes on each push to main and on manual runs. The package version is 0.0.0.<run number>. Authentication uses
+# NuGet trusted publishing: the job's GitHub OIDC token is exchanged for a short-lived NuGet API key, so no long-lived
+# API key is stored in the repository.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WEBWRIGHT_DOWNLOAD_CHROME: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - run: dotnet build TNagy.Webwright.slnx --configuration Release
+      - run: dotnet test tests/TNagy.Webwright.Tests/TNagy.Webwright.Tests.csproj --configuration Release --no-build
+
+  pack:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - name: Pack
+        env:
+          VERSION: 0.0.0.${{ github.run_number }}
+        run: dotnet pack src/TNagy.Webwright/TNagy.Webwright.csproj --configuration Release -p:Version=$VERSION -o nupkg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nuget-packages
+          path: nupkg/*
+
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: nuget-packages
+          path: nupkg
+      - name: NuGet login (trusted publishing)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push packages
+        run: |
+          dotnet nuget push "nupkg/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push "nupkg/*.snupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
