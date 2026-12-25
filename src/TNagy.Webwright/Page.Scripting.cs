@@ -11,14 +11,14 @@ public sealed partial class Page
     private readonly List<InitScript> _initScripts = new();
     private readonly Dictionary<string, Binding> _bindings = new();
     private readonly HashSet<CdpSession> _bindingSessions = new();
-    private Action<FileChooser>? _fileChooser;
+    private EventHandler<FileChooser>? _fileChooser;
     private Task _interception = Task.CompletedTask;
 
     /// <summary>
     /// Raised when the page opens a file picker. While there are subscribers the picker is not shown; answer with
     /// <see cref="TNagy.Webwright.FileChooser.SetFilesAsync(string, CancellationToken)"/>.
     /// </summary>
-    public event Action<FileChooser>? FileChooser
+    public event EventHandler<FileChooser>? FileChooser
     {
         add => ChangeFileChooser(value, subscribe: true);
         remove => ChangeFileChooser(value, subscribe: false);
@@ -44,7 +44,7 @@ public sealed partial class Page
         FileChooserWaiter(action, timeout, cancellationToken);
 
     private Task<FileChooser> FileChooserWaiter(Func<Task>? action, double? timeout, CancellationToken cancellationToken) =>
-        EventWaiter.WaitAsync<FileChooser>(
+        EventWaiter.WaitEventAsync<FileChooser>(
             h => FileChooser += h,
             h => FileChooser -= h,
             action is null
@@ -59,7 +59,7 @@ public sealed partial class Page
             "waiting for a file chooser",
             cancellationToken);
 
-    private void ChangeFileChooser(Action<FileChooser>? handler, bool subscribe)
+    private void ChangeFileChooser(EventHandler<FileChooser>? handler, bool subscribe)
     {
         lock (_emulation)
         {
@@ -329,13 +329,13 @@ public sealed partial class Page
                 await session.SendAsync("DOM.enable").ConfigureAwait(false);
                 var resolved = await session.SendAsync("DOM.resolveNode", new { backendNodeId }).ConfigureAwait(false);
                 var element = new ElementHandle(frame, resolved.GetProperty("object").GetProperty("objectId").GetString()!);
-                Action<FileChooser>? handlers;
+                EventHandler<FileChooser>? handlers;
                 lock (_emulation)
                 {
                     handlers = _fileChooser;
                 }
 
-                EventWaiter.Raise(handlers, new FileChooser(this, element, multiple));
+                EventWaiter.RaiseEvent(handlers, this, new FileChooser(this, element, multiple));
             }
             catch (WebwrightException)
             {

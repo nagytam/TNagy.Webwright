@@ -14,16 +14,16 @@ public sealed partial class Page
     private readonly Dictionary<string, ChildTarget> _children = new();
 
     /// <summary>Raised when an iframe is added to the page.</summary>
-    public event Action<Frame>? FrameAttached;
+    public event EventHandler<Frame>? FrameAttached;
 
     /// <summary>Raised when a frame, the main one included, navigates to another document.</summary>
-    public event Action<Frame>? FrameNavigated;
+    public event EventHandler<Frame>? FrameNavigated;
 
     /// <summary>Raised when an iframe is removed from the page.</summary>
-    public event Action<Frame>? FrameDetached;
+    public event EventHandler<Frame>? FrameDetached;
 
     /// <summary>Raised when the page starts a dedicated web worker. Handlers run before the worker's script.</summary>
-    public event Action<Worker>? WorkerCreated;
+    public event EventHandler<Worker>? Worker;
 
     /// <summary>The top frame, holding the page's document.</summary>
     public Frame MainFrame
@@ -93,8 +93,8 @@ public sealed partial class Page
         WorkerWaiter(action, timeout, cancellationToken);
 
     private Task<Worker> WorkerWaiter(Func<Task>? action, double? timeout, CancellationToken cancellationToken) =>
-        EventWaiter.WaitAsync<Worker>(
-            h => WorkerCreated += h, h => WorkerCreated -= h, action, timeout ?? DefaultTimeout, "waiting for a worker", cancellationToken);
+        EventWaiter.WaitEventAsync<Worker>(
+            h => Worker += h, h => Worker -= h, action, timeout ?? DefaultTimeout, "waiting for a worker", cancellationToken);
 
     internal IReadOnlyList<Frame> ChildFramesOf(Frame parent)
     {
@@ -422,7 +422,7 @@ public sealed partial class Page
             var enable = Task.WhenAll(setup);
 
             // Handlers subscribe to the worker's events here, before its script runs.
-            EventWaiter.Raise(WorkerCreated, worker);
+            EventWaiter.RaiseEvent(Worker, this, worker);
             var resume = worker.Session.SendAsync("Runtime.runIfWaitingForDebugger");
             await Task.WhenAll(enable, resume).ConfigureAwait(false);
 
@@ -451,10 +451,10 @@ public sealed partial class Page
         {
             OnDetachedFromTarget(parameters);
         }
-        else if (method == "Runtime.consoleAPICalled" && ConsoleMessageReceived is { } handler)
+        else if (method == "Runtime.consoleAPICalled" && Console is { } handler)
         {
             var message = ParseConsoleMessage(parameters);
-            _events.Post(() => handler(message));
+            _events.Post(() => handler(this, message));
         }
     }
 
@@ -525,6 +525,14 @@ public sealed partial class Page
         if (handler is not null)
         {
             _events.Post(() => handler(value));
+        }
+    }
+
+    private void Post<T>(EventHandler<T>? handler, T value)
+    {
+        if (handler is not null)
+        {
+            _events.Post(() => handler(this, value));
         }
     }
 

@@ -9,7 +9,7 @@ public sealed partial class Page
     /// Raised when the page starts a download. A download started by a link that opens a new tab is raised on the
     /// opener as well.
     /// </summary>
-    public event Action<Download>? Download;
+    public event EventHandler<Download>? Download;
 
     /// <summary>Waits for the next download. Call it before the action that starts it.</summary>
     public Task<Download> WaitForDownloadAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
@@ -20,7 +20,7 @@ public sealed partial class Page
         DownloadWaiter(action, timeout, cancellationToken);
 
     private Task<Download> DownloadWaiter(Func<Task>? action, double? timeout, CancellationToken cancellationToken) =>
-        EventWaiter.WaitAsync<Download>(
+        EventWaiter.WaitEventAsync<Download>(
             h => Download += h, h => Download -= h, action, timeout ?? DefaultTimeout, "waiting for a download", cancellationToken);
 
     internal void RaiseDownload(Download download)

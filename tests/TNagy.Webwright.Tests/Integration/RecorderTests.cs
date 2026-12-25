@@ -170,7 +170,7 @@ public sealed class RecorderTests : BrowserTestBase
         Assert.AreEqual(0, await Page.EvaluateAsync<int>("window.clicks"));
         Assert.AreEqual(1, Actions(await recorder.StopAsync()).Length - 1, recorder.Code);
 
-        await Page.Locator("a").First().WaitForAsync();
+        await Page.Locator("a").First.WaitForAsync();
         await Page.WaitForFunctionAsync("window.__webwright_picking === undefined");
         picking = Page.PickLocatorAsync(timeout: 10_000);
         await Page.WaitForFunctionAsync("window.__webwright_picking === true");

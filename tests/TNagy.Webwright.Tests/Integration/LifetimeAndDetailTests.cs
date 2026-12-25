@@ -15,7 +15,7 @@ public class LifetimeAndDetailTests : BrowserTestBase
         Server.Route("/worker-page", "<!doctype html><title>w</title>");
         await Page.GotoAsync(Server.Url("/worker-page"));
         var created = new TaskCompletionSource<Worker>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Page.WorkerCreated += worker => created.TrySetResult(worker);
+        Page.Worker += (_, worker) => created.TrySetResult(worker);
         await Page.EvaluateAsync<int>("(window.w = new Worker('/worker.js'), 0)");
         return await created.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
@@ -253,7 +253,7 @@ public class LifetimeAndDetailTests : BrowserTestBase
             var page = await Context.NewPageAsync();
             await page.SetContentAsync("<button onclick='window.close()'>Close</button>");
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            page.Closed += () => closed.TrySetResult();
+            page.Close += (_, _) => closed.TrySetResult();
 
             await page.GetByRole("button").ClickAsync();
 

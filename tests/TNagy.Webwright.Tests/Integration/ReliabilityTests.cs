@@ -50,7 +50,7 @@ public class ReliabilityTests : BrowserTestBase
     {
         await SetHtmlAsync("<button>Go</button>");
         var opened = new TaskCompletionSource<Dialog>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Page.DialogOpened += dialog => opened.TrySetResult(dialog);
+        Page.Dialog += (_, dialog) => opened.TrySetResult(dialog);
         var blocked = Page.EvaluateAsync<int>("(alert('blocking'), 1)");
         var dialog = await opened.Task.WaitAsync(TimeSpan.FromSeconds(10));
         try
@@ -102,7 +102,7 @@ public class ReliabilityTests : BrowserTestBase
         const int count = 500;
         var received = new ConcurrentQueue<string>();
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Page.ConsoleMessageReceived += message =>
+        Page.Console += (_, message) =>
         {
             received.Enqueue(message.Text);
             if (received.Count == count)
@@ -126,7 +126,7 @@ public class ReliabilityTests : BrowserTestBase
         {
             var page = await Context.NewPageAsync();
             var log = new ConcurrentQueue<string>();
-            page.ConsoleMessageReceived += m => log.Enqueue(m.Text);
+            page.Console += (_, m) => log.Enqueue(m.Text);
             pages.Add(page);
             logs.Add(log);
         }

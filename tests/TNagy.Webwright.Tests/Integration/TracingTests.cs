@@ -118,7 +118,7 @@ public sealed partial class TracingTests : BrowserTestBase
         await viewer.GotoAsync(new Uri(_path).AbsoluteUri);
         await Assertions.Expect(viewer.Locator("#title")).ToHaveTextAsync("TNagy.Webwright trace");
         await viewer.GetByText("goto", exact: true).ClickAsync();
-        await Assertions.Expect(viewer.Locator("#detail img").First()).ToBeVisibleAsync();
+        await Assertions.Expect(viewer.Locator("#detail img").First).ToBeVisibleAsync();
         await Assertions.Expect(viewer.FrameLocator("#detail iframe").Locator("h1")).ToHaveTextAsync("Sign in");
         await viewer.GetByRole("button", new() { Name = "Network" }).ClickAsync();
         await viewer.GetByText("/t/data").ClickAsync();

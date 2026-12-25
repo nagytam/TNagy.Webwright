@@ -195,8 +195,8 @@ public static class Examples
         var page = await context.NewPageAsync();
         var problems = new List<string>();
         var reported = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        page.ConsoleMessageReceived += message => problems.Add($"console.{message.Type}: {message.Text}");
-        page.PageError += error =>
+        page.Console += (_, message) => problems.Add($"console.{message.Type}: {message.Text}");
+        page.PageError += (_, error) =>
         {
             problems.Add($"uncaught: {error.Message}");
             reported.TrySetResult();

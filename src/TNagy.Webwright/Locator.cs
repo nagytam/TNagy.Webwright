@@ -122,10 +122,10 @@ public sealed partial class Locator : ILocatorScope, ILocator
     public Locator GetByTitle(Regex text) => Chain(new LocatorStep("title") { Pattern = JsRegex.From(text) });
 
     /// <summary>Matches the first element of the current set.</summary>
-    public Locator First() => Nth(0);
+    public Locator First => Nth(0);
 
     /// <summary>Matches the last element of the current set.</summary>
-    public Locator Last() => Nth(-1);
+    public Locator Last => Nth(-1);
 
     /// <summary>Matches the element at <paramref name="index"/> (zero-based; negative counts from the end).</summary>
     public Locator Nth(int index) => Chain(new LocatorStep("nth", Index: index));
@@ -861,7 +861,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
         if (count > 1)
         {
             throw new StrictModeViolationException(
-                $"strict mode violation: {this} resolved to {count} elements. Use First(), Nth() or Filter() to pick one.");
+                $"strict mode violation: {this} resolved to {count} elements. Use First, Nth() or Filter() to pick one.");
         }
     }
 

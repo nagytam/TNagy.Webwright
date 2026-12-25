@@ -19,9 +19,9 @@ public sealed partial class Locator
 
     ILocator ILocator.GetByTitle(string text, bool exact) => GetByTitle(text, exact);
 
-    ILocator ILocator.First() => First();
+    ILocator ILocator.First => First;
 
-    ILocator ILocator.Last() => Last();
+    ILocator ILocator.Last => Last;
 
     ILocator ILocator.Nth(int index) => Nth(index);
 

@@ -29,10 +29,10 @@ public interface ILocator
     ILocator GetByTitle(string text, bool exact = false);
 
     /// <summary>The first element matched.</summary>
-    ILocator First();
+    ILocator First { get; }
 
     /// <summary>The last element matched.</summary>
-    ILocator Last();
+    ILocator Last { get; }
 
     /// <summary>The element at a zero-based index (negative counts from the end).</summary>
     ILocator Nth(int index);

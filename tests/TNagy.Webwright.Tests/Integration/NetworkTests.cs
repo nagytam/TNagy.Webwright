@@ -58,9 +58,9 @@ public sealed class NetworkEventTests : BrowserTestBase
         Server.Redirect(Path("/b"), Path("/c"));
         Route("/c", "done");
         var events = new ConcurrentQueue<string>();
-        Page.Request += r => events.Enqueue($"request {r.Url[^2..]}");
-        Page.Response += r => events.Enqueue($"response {r.Status} {r.Url[^2..]}");
-        Page.RequestFinished += r => events.Enqueue($"finished {r.Url[^2..]}");
+        Page.Request += (_, r) => events.Enqueue($"request {r.Url[^2..]}");
+        Page.Response += (_, r) => events.Enqueue($"response {r.Status} {r.Url[^2..]}");
+        Page.RequestFinished += (_, r) => events.Enqueue($"finished {r.Url[^2..]}");
 
         var response = (await Page.GotoAsync(Url("/a")))!;
 
@@ -109,7 +109,7 @@ public sealed class NetworkEventTests : BrowserTestBase
         await Page.GotoAsync(Url("/cached-one"));
         await Page.GotoAsync(Url("/cached-two"));
         var requests = new ConcurrentQueue<string>();
-        Page.Request += r => requests.Enqueue(r.Url);
+        Page.Request += (_, r) => requests.Enqueue(r.Url);
 
         var back = await Page.GoBackAsync();
 
@@ -195,7 +195,7 @@ public sealed class NetworkEventTests : BrowserTestBase
         await Page.GotoAsync(Url("/page"));
         var received = new ConcurrentQueue<string?>();
         var closed = new TaskCompletionSource();
-        Page.WebSocket += socket =>
+        Page.WebSocket += (_, socket) =>
         {
             socket.FrameReceived += f => received.Enqueue(f.Text);
             socket.Closed += _ => closed.TrySetResult();

@@ -156,16 +156,16 @@ public sealed class FrameTests : BrowserTestBase
         var navigated = new TaskCompletionSource<string>();
         var log = new TaskCompletionSource<string>();
         var dialog = new TaskCompletionSource<string>();
-        Page.FrameAttached += f => attached.TrySetResult(f);
-        Page.FrameNavigated += f =>
+        Page.FrameAttached += (_, f) => attached.TrySetResult(f);
+        Page.FrameNavigated += (_, f) =>
         {
             if (f.Url.EndsWith("/inner", StringComparison.Ordinal))
             {
                 navigated.TrySetResult(f.Url);
             }
         };
-        Page.ConsoleMessageReceived += m => log.TrySetResult(m.Text);
-        Page.DialogOpened += async d =>
+        Page.Console += (_, m) => log.TrySetResult(m.Text);
+        Page.Dialog += async (_, d) =>
         {
             dialog.TrySetResult(d.Message);
             await d.AcceptAsync();
@@ -194,7 +194,7 @@ public sealed class FrameTests : BrowserTestBase
         Server.Route("/b", "<p>second</p>");
         Server.Route("/host", $"<iframe id=f src=\"{Server.Url("/a")}\"></iframe>");
         var detached = new TaskCompletionSource<Frame>();
-        Page.FrameDetached += frame => detached.TrySetResult(frame);
+        Page.FrameDetached += (_, frame) => detached.TrySetResult(frame);
         await Page.GotoAsync(Server.Url("/host"));
         var paragraph = Page.FrameLocator("#f").Locator("p");
         await Expect(paragraph).ToHaveTextAsync("first");
