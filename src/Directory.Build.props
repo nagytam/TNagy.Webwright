@@ -1,0 +1,18 @@
+<Project>
+
+  <!-- What the packages share. -->
+  <PropertyGroup>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/nagytam/TNagy.Webwright</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/nagytam/TNagy.Webwright</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>browser;automation;testing;chrome;cdp;playwright;end-to-end</PackageTags>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)../README.md" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+</Project>

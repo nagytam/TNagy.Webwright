@@ -9,23 +9,31 @@ public sealed record AutofillCard(string Number, string Name, string ExpiryMonth
 /// <summary>A postal address to autofill; members left null stay empty.</summary>
 public sealed record AutofillAddress
 {
+    /// <summary>Name, as one field.</summary>
     public string? FullName { get; init; }
 
+    /// <summary>Organization.</summary>
     public string? Company { get; init; }
 
+    /// <summary>Street address.</summary>
     public string? Street { get; init; }
 
+    /// <summary>City.</summary>
     public string? City { get; init; }
 
+    /// <summary>State, province or region.</summary>
     public string? State { get; init; }
 
+    /// <summary>Postal code.</summary>
     public string? Zip { get; init; }
 
     /// <summary>Two-letter country code, such as "US".</summary>
     public string? Country { get; init; }
 
+    /// <summary>Telephone number.</summary>
     public string? Phone { get; init; }
 
+    /// <summary>Email address.</summary>
     public string? Email { get; init; }
 }
 

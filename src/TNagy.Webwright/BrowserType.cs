@@ -11,6 +11,7 @@ public sealed class BrowserType
 
     internal BrowserType(Playwright owner) => _owner = owner;
 
+    /// <summary>"chromium".</summary>
     public string Name => "chromium";
 
     /// <summary>Starts a browser process and connects to it.</summary>

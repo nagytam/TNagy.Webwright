@@ -5,9 +5,9 @@ namespace TNagy.Webwright.Ai;
 
 /// <summary>
 /// A live session with Chrome's built-in language model. The session stays in the page until
-/// <see cref="DestroyAsync"/> is called; it keeps the conversation context, so prompts build on each other.
+/// <see cref="DestroyAsync"/> is called or it is disposed; it keeps the conversation context, so prompts build on each other.
 /// </summary>
-public sealed class ChromeModelSession
+public sealed class ChromeModelSession : IAsyncDisposable
 {
     private readonly Page _page;
     private bool _destroyed;
@@ -75,6 +75,20 @@ public sealed class ChromeModelSession
             $"(() => {{ const ai = window.__webwrightAi; const s = ai?.sessions[{Id}]; if (s) {{ s.destroy(); delete ai.sessions[{Id}]; }} return true; }})()",
             cancellationToken).ConfigureAwait(false);
         _destroyed = true;
+    }
+
+    /// <summary>Like <see cref="DestroyAsync"/>, and does nothing when the page is already gone.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await DestroyAsync().ConfigureAwait(false);
+        }
+        catch (WebwrightException)
+        {
+            // The page closed or navigated, which took the session with it.
+            _destroyed = true;
+        }
     }
 
     private void ThrowIfDestroyed()

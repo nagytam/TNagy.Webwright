@@ -67,13 +67,71 @@ public sealed class Mouse
     /// <summary>Moves to a point and clicks it (use <see cref="ClickOptions.ClickCount"/> = 2 for a double click).</summary>
     public async Task ClickAsync(double x, double y, ClickOptions? options = null, CancellationToken cancellationToken = default)
     {
+        var wasOpen = !_page.IsClosed;
+        try
+        {
+            await ClickInputAsync(x, y, options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TargetClosedException) when (wasOpen && _page.IsClosed)
+        {
+            // The click itself closed the page (for example a button that calls window.close()). Input that was
+            // still in flight when the page closed has nothing left to reach, so the click has succeeded.
+        }
+    }
+
+    private async Task ClickInputAsync(double x, double y, ClickOptions? options, CancellationToken cancellationToken)
+    {
         options ??= new ClickOptions();
-        await MoveAsync(x, y, cancellationToken).ConfigureAwait(false);
+        if (_buttons != 0 || IsDragging)
+        {
+            // Moving with a button held may start or continue a drag, which takes several steps.
+            await MoveAsync(x, y, cancellationToken).ConfigureAwait(false);
+            if (options.Delay > 0)
+            {
+                await ButtonsWithDelayAsync(options, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            await Task.WhenAll(Buttons(options, cancellationToken)).ConfigureAwait(false);
+            return;
+        }
+
+        // The browser answers each input event after the next frame, so the events are sent together: it handles
+        // them in order, and the whole click takes one frame instead of one for each event.
+        _x = x;
+        _y = y;
+        var move = Dispatch("mouseMoved", MouseButton.Left, 0, 0, cancellationToken);
+        if (options.Delay > 0)
+        {
+            await move.ConfigureAwait(false);
+            await ButtonsWithDelayAsync(options, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await Task.WhenAll([move, .. Buttons(options, cancellationToken)]).ConfigureAwait(false);
+    }
+
+    // Holds each press for the delay before releasing it, so that handlers can see the button down.
+    private async Task ButtonsWithDelayAsync(ClickOptions options, CancellationToken cancellationToken)
+    {
         for (var count = 1; count <= options.ClickCount; count++)
         {
             await Dispatch("mousePressed", options.Button, ButtonMask(options.Button), count, cancellationToken, options.Modifiers).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(options.Delay), cancellationToken).ConfigureAwait(false);
             await Dispatch("mouseReleased", options.Button, 0, count, cancellationToken, options.Modifiers).ConfigureAwait(false);
         }
+    }
+
+    private List<Task> Buttons(ClickOptions options, CancellationToken cancellationToken)
+    {
+        var sent = new List<Task>();
+        for (var count = 1; count <= options.ClickCount; count++)
+        {
+            sent.Add(Dispatch("mousePressed", options.Button, ButtonMask(options.Button), count, cancellationToken, options.Modifiers));
+            sent.Add(Dispatch("mouseReleased", options.Button, 0, count, cancellationToken, options.Modifiers));
+        }
+
+        return sent;
     }
 
     /// <summary>Scrolls the page with the mouse wheel at the current pointer position.</summary>

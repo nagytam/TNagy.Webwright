@@ -224,6 +224,7 @@ public sealed class ElementHandle : JSHandle
                 new object?[] { point.X, point.Y, checkStable },
                 returnByValue: true,
                 cancellationToken).ConfigureAwait(false);
+            _ = Script.ReleaseAsync(frame.ParentFrame!.Session, owner);
             var outer = Parse(mapped.GetProperty("value"));
             point = outer with { Hit = point.Hit && outer.Hit, Stable = point.Stable && outer.Stable };
         }

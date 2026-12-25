@@ -19,8 +19,10 @@ public sealed class Request
         _timeout = timeout;
     }
 
+    /// <summary>The absolute URL.</summary>
     public string Url { get; internal init; } = string.Empty;
 
+    /// <summary>The HTTP method.</summary>
     public string Method { get; internal init; } = "GET";
 
     /// <summary>
@@ -110,6 +112,7 @@ public sealed class Request
     internal Task<string?> WaitForEndAsync(CancellationToken cancellationToken) =>
         EndSource.Task.WaitAsync(TimeSpan.FromMilliseconds(_timeout()), cancellationToken);
 
+    /// <summary>A short description, for messages.</summary>
     public override string ToString() => $"{Method} {Url}";
 }
 
@@ -120,12 +123,16 @@ public sealed class Response
 
     internal Response(Request request) => Request = request;
 
+    /// <summary>The request this answers.</summary>
     public Request Request { get; }
 
+    /// <summary>The absolute URL.</summary>
     public string Url { get; internal init; } = string.Empty;
 
+    /// <summary>The HTTP status code.</summary>
     public int Status { get; internal init; }
 
+    /// <summary>The HTTP status text.</summary>
     public string StatusText { get; internal init; } = string.Empty;
 
     /// <summary>Whether the status is 200-299 (or 0, as for file URLs).</summary>
@@ -134,6 +141,7 @@ public sealed class Response
     /// <summary>Headers with case-insensitive names. Several values of one header are joined with a newline.</summary>
     public IReadOnlyDictionary<string, string> Headers { get; internal init; } = HttpHeaders.Empty;
 
+    /// <summary>The frame that made the request, when the browser says.</summary>
     public Frame? Frame => Request.Frame;
 
     /// <summary>Whether a service worker produced the response.</summary>
@@ -142,6 +150,7 @@ public sealed class Response
     /// <summary>Whether the response came from the memory or disk cache.</summary>
     public bool FromCache { get; internal set; }
 
+    /// <summary>The media type the browser gave the response.</summary>
     public string MimeType { get; internal init; } = string.Empty;
 
     internal string HttpVersion { get; init; } = "HTTP/1.1";
@@ -201,11 +210,14 @@ public sealed class Response
         return _body = result.GetProperty("base64Encoded").GetBoolean() ? Convert.FromBase64String(body) : Encoding.UTF8.GetBytes(body);
     }
 
+    /// <summary>The body as UTF-8 text.</summary>
     public async Task<string> TextAsync(CancellationToken cancellationToken = default) =>
-        Encoding.UTF8.GetString(await BodyAsync(cancellationToken).ConfigureAwait(false));
+        Json.TextOf(await BodyAsync(cancellationToken).ConfigureAwait(false));
 
+    /// <summary>Deserializes a JSON body.</summary>
     public async Task<T?> JsonAsync<T>(CancellationToken cancellationToken = default) =>
-        JsonSerializer.Deserialize<T>(await BodyAsync(cancellationToken).ConfigureAwait(false), Json.Options);
+        Json.Deserialize<T>(await BodyAsync(cancellationToken).ConfigureAwait(false));
 
+    /// <summary>A short description, for messages.</summary>
     public override string ToString() => $"{Status} {Url}";
 }

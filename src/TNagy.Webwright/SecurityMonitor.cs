@@ -81,9 +81,9 @@ public sealed class SecurityMonitor
             return;
         }
 
-        _started = true;
         await _page.Session.SendAsync("Network.enable", null, cancellationToken).ConfigureAwait(false);
         await _page.Session.SendAsync("Audits.enable", null, cancellationToken).ConfigureAwait(false);
+        _started = true;
     }
 
     /// <summary>Lets this page load sites with invalid certificates, such as a self-signed one on a test server.</summary>

@@ -5,7 +5,9 @@ public enum Media
 {
     /// <summary>No emulation.</summary>
     NoOverride,
+    /// <summary>The "screen" media type.</summary>
     Screen,
+    /// <summary>The "print" media type.</summary>
     Print,
 }
 
@@ -14,8 +16,11 @@ public enum ColorScheme
 {
     /// <summary>No emulation.</summary>
     NoOverride,
+    /// <summary><c>prefers-color-scheme: light</c>.</summary>
     Light,
+    /// <summary><c>prefers-color-scheme: dark</c>.</summary>
     Dark,
+    /// <summary>No preference.</summary>
     NoPreference,
 }
 
@@ -24,7 +29,9 @@ public enum ReducedMotion
 {
     /// <summary>No emulation.</summary>
     NoOverride,
+    /// <summary><c>prefers-reduced-motion: reduce</c>.</summary>
     Reduce,
+    /// <summary>No preference.</summary>
     NoPreference,
 }
 
@@ -33,19 +40,25 @@ public enum ForcedColors
 {
     /// <summary>No emulation.</summary>
     NoOverride,
+    /// <summary><c>forced-colors: active</c>, as in a high contrast mode.</summary>
     Active,
+    /// <summary>Colors are not forced.</summary>
     None,
 }
 
 /// <summary>Changes for <see cref="Page.EmulateMediaAsync"/>. Properties left null keep their current value.</summary>
 public sealed class EmulateMediaOptions
 {
+    /// <summary>The CSS media type to emulate. Null leaves it unchanged.</summary>
     public Media? Media { get; set; }
 
+    /// <summary>The <c>prefers-color-scheme</c> media feature to emulate. Null leaves it unchanged.</summary>
     public ColorScheme? ColorScheme { get; set; }
 
+    /// <summary>The <c>prefers-reduced-motion</c> media feature to emulate.</summary>
     public ReducedMotion? ReducedMotion { get; set; }
 
+    /// <summary>The <c>forced-colors</c> media feature to emulate.</summary>
     public ForcedColors? ForcedColors { get; set; }
 }
 
@@ -70,8 +83,10 @@ public sealed class ProxySettings
     /// </summary>
     public string? Bypass { get; set; }
 
+    /// <summary>The user name.</summary>
     public string? Username { get; set; }
 
+    /// <summary>The password.</summary>
     public string? Password { get; set; }
 }
 
@@ -108,10 +123,13 @@ public class BrowserNewContextOptions
     /// </summary>
     public ColorScheme ColorScheme { get; set; } = ColorScheme.Light;
 
+    /// <summary>The <c>prefers-reduced-motion</c> media feature to emulate.</summary>
     public ReducedMotion ReducedMotion { get; set; }
 
+    /// <summary>The <c>forced-colors</c> media feature to emulate.</summary>
     public ForcedColors ForcedColors { get; set; }
 
+    /// <summary>The CSS media type to emulate. Null leaves it unchanged.</summary>
     public Media Media { get; set; }
 
     /// <summary>Headers sent with every request of the context.</summary>
@@ -137,6 +155,7 @@ public class BrowserNewContextOptions
     /// <summary>Permissions granted to every origin, such as "geolocation" or "notifications".</summary>
     public IReadOnlyList<string>? Permissions { get; set; }
 
+    /// <summary>The position pages are told. Reading it also needs the "geolocation" permission.</summary>
     public Geolocation? Geolocation { get; set; }
 
     /// <summary>Emulates a lost network connection.</summary>

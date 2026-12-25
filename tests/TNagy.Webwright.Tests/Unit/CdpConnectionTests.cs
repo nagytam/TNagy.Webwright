@@ -40,7 +40,7 @@ public class CdpConnectionTests
         var waiting = ResumedInsideDispatchAsync();
         dispatchThread = Environment.CurrentManagedThreadId;
         Volatile.Write(ref dispatching, true);
-        connection.Dispatch("""{"method":"Test.event"}""");
+        connection.Dispatch("""{"method":"Test.event"}"""u8);
         Volatile.Write(ref dispatching, false);
 
         Assert.IsFalse(await waiting);

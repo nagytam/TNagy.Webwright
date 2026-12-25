@@ -33,6 +33,7 @@ public sealed class Playwright : IAsyncDisposable
         }
     }
 
+    /// <summary>Closes every browser this instance launched or connected to.</summary>
     public async ValueTask DisposeAsync()
     {
         Browser[] browsers;
@@ -42,9 +43,8 @@ public sealed class Playwright : IAsyncDisposable
             _browsers.Clear();
         }
 
-        foreach (var browser in browsers)
-        {
-            await browser.CloseAsync().ConfigureAwait(false);
-        }
+        // Every browser is closed even when closing one fails.
+        var closing = Task.WhenAll(browsers.Select(b => b.CloseAsync()));
+        await closing.ConfigureAwait(false);
     }
 }

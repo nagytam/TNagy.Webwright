@@ -28,6 +28,61 @@ await page.GetByRole("link").ClickAsync();
 Launch options: `Headless` (default `true`), `ExecutablePath`, `Channel`, `Args`, `Timeout`,
 `ChromiumSandbox`, `Proxy` and `FakeMedia` (fake camera and microphone).
 
+## Examples
+
+[`samples/TNagy.Webwright.Samples`](https://github.com/nagytam/TNagy.Webwright/blob/main/samples/TNagy.Webwright.Samples/Examples.cs) holds runnable examples. They serve
+their own pages, so they work offline, and the test suite runs each of them.
+
+```bash
+dotnet run --project samples/TNagy.Webwright.Samples
+```
+
+Name one to run it alone, and add `--headed` to watch:
+
+```bash
+dotnet run --project samples/TNagy.Webwright.Samples -- forms --headed
+```
+
+| Example | Shows |
+| --- | --- |
+| `quickstart` | Navigation, role locators, retrying assertions |
+| `forms` | Filling, selecting, checking, soft assertions |
+| `network` | Routing, faked responses, waiting for a response |
+| `popups-and-frames` | New windows and iframes |
+| `components` | One helper for the page, a part of it and an iframe (`ILocatorScope`) |
+| `mobile` | Device emulation, touch, color scheme, geolocation |
+| `debugging` | Console messages, page errors, tracing |
+
+## When something fails inside a callback
+
+A route handler that throws aborts its request, so the page only sees a network error. Subscribe to the context's
+`RouteHandlerFailed` to get the exception; `ContextTest` of the MSTest helpers writes it to the test output.
+
+```csharp
+context.RouteHandlerFailed += failure => Console.WriteLine($"{failure.Request.Url}: {failure.Exception}");
+```
+
+## Waiting and timeouts
+
+- Actions wait for their element to be ready, and assertions retry, until a timeout: 30 s for actions and
+  navigations (`SetDefaultTimeout`), 5 s for assertions (`Assertions.DefaultTimeout`). Retries start a few
+  milliseconds apart and back off to 100 ms.
+- The timeout also applies when the page cannot answer, for example while a dialog is open. Typing with a
+  `Delay` is not cut off by it.
+- Every action, wait and assertion takes a `CancellationToken`.
+- A page's console, error, frame and crash events are delivered one at a time, in order. A handler that blocks
+  holds back the ones after it.
+
+## Page objects and helpers
+
+`Page`, `Frame`, `FrameLocator` and `Locator` implement `ILocatorScope`, the locator factories they share. Take it in
+a helper that should not care where its markup is. Through the interface every scope has `Locator(selector)`; on a
+`Locator` itself that method is called `Locate`.
+
+```csharp
+static Task SignInAsync(ILocatorScope form, string email) => form.GetByLabel("Email").FillAsync(email);
+```
+
 ## Browsers
 
 Without options, `LaunchAsync` uses the first of: `WEBWRIGHT_CHROME`, an installed Chrome or
@@ -67,20 +122,21 @@ Two other ways to start:
 | Pages | `GotoAsync`, `ReloadAsync`, `GoBackAsync`, `GoForwardAsync`, `SetContentAsync`, `EvaluateAsync<T>`, `EvaluateHandleAsync`, `WaitForFunctionAsync`, `AddInitScriptAsync`, `ExposeFunctionAsync`, `ExposeBindingAsync`, `AddScriptTagAsync` |
 | Popups and workers | `RunAndWaitForPopupAsync`, `BrowserContext.RunAndWaitForPageAsync`, `Page.Workers`, `BrowserContext.ServiceWorkers` |
 | Frames | `Page.Frames`, `Page.FrameLocator`, `Locator.ContentFrame` |
-| Locators | `Locator` (CSS, `xpath=`, `text=`), `GetByRole`, `GetByText`, `GetByLabel`, `GetByPlaceholder`, `GetByAltText`, `GetByTitle`, `GetByTestId`; `First`/`Last`/`Nth`/`Filter`/`And`/`Or` |
-| Actions | `ClickAsync`, `DblClickAsync`, `FillAsync`, `PressSequentiallyAsync`, `PressAsync`, `CheckAsync`, `SelectOptionAsync`, `HoverAsync`, `TapAsync`, `DragToAsync`, `DispatchEventAsync` |
+| Locators | `Locator` (CSS, `xpath=`, `text=`), `GetByRole` (with `Checked`, `Disabled`, `Expanded`, `Level`, `Pressed`, `Selected`), `GetByText`, `GetByLabel`, `GetByPlaceholder`, `GetByAltText`, `GetByTitle`, `GetByTestId`; `First`/`Last`/`Nth`/`Filter`/`And`/`Or` |
+| Actions | `ClickAsync` (with `Delay`), `DblClickAsync`, `FillAsync`, `PressSequentiallyAsync`, `PressAsync`, `CheckAsync`, `SelectOptionAsync`, `HoverAsync`, `TapAsync`, `DragToAsync`, `DispatchEventAsync` |
 | Files | `SetInputFilesAsync`, `RunAndWaitForFileChooserAsync`, `RunAndWaitForDownloadAsync`, `Download.SaveAsAsync` |
 | Input | `Page.Keyboard`, `Page.Mouse`, `Page.Touchscreen` (tap, scroll, pinch) |
-| Assertions | `Assertions.Expect(locator or page)` with `Not`, auto-retry until timeout; `SoftAssertions` |
+| Assertions | `Assertions.Expect(locator or page)` with `Not`, auto-retry until timeout; `ToHaveRoleAsync`, `ToHaveAccessibleNameAsync`, `ToHaveAccessibleDescriptionAsync`, `ToHaveAccessibleErrorMessageAsync`, `ToMatchAriaSnapshotAsync`; `SoftAssertions` |
+| Locator handlers | `Page.AddLocatorHandlerAsync` runs a handler when an overlay blocks an action, `RemoveLocatorHandlerAsync` |
 | Capture | `Page.ScreenshotAsync` (full page, clip, mask, JPEG), `Locator.ScreenshotAsync`, `Page.PdfAsync`, video via `RecordVideoDir` |
-| Network | `RouteAsync` on a page or context (fulfill, continue, abort, fallback, fetch), request/response events and waits, WebSocket frames, `StartHar`, `RouteFromHarAsync`, `SetOfflineAsync`, `EmulateNetworkConditionsAsync` with `NetworkPresets` |
+| Network | `RouteAsync` on a page or context (fulfill, continue, abort, fallback, fetch), request/response events and waits, WebSocket frames, `Page.RouteWebSocketAsync` (mocked sockets), `StartHar`, `RouteFromHarAsync`, `SetOfflineAsync`, `EmulateNetworkConditionsAsync` with `NetworkPresets` |
 | API testing | `Playwright.ApiRequest.NewContextAsync`, `BrowserContext.ApiRequest` (shares cookies) |
 | Cookies and storage | `AddCookiesAsync`, `CookiesAsync`, `ClearCookiesAsync`, `StorageStateAsync`, `Page.LocalStorage`, `SessionStorage`, `IndexedDb`, `CacheStorage`, `SiteStorage` |
 | Permissions and dialogs | `GrantPermissionsAsync`, `ClearPermissionsAsync`, `DialogOpened`, `ConsoleMessageReceived`, `PageError` |
 | Emulation and time | `EmulateMediaAsync`, `SetViewportSizeAsync`, `SetCpuThrottlingRateAsync`, `BrowserContext.Clock` |
 | Devices | `Page.Devices` (geolocation, orientation, sensors, Bluetooth adapter), `Page.AddVirtualAuthenticatorAsync` (WebAuthn) |
 | PWA and web platform | `Page.ServiceWorkers` (push and sync events too), `GetManifestAsync`, `GetInstallabilityErrorsAsync`, `FedCm`, `WebAudio`, `Animations`, `Locator.AutofillAsync` |
-| Audits | `Page.Accessibility` (`SnapshotAsync`, `AuditAsync`), `WebVitals`, `PerformanceBudget`, `Security` (certificates, CSP, mixed content, cookies), `Css`, `DomBreakpoints` |
+| Audits | `Page.Accessibility` (`SnapshotAsync`, `AuditAsync`), `Locator.AriaSnapshotAsync`, `WebVitals`, `PerformanceBudget`, `Security` (certificates, CSP, mixed content, cookies), `Css`, `DomBreakpoints` |
 | Profiling | `Page.Tracing` (raw Chrome trace), `CpuProfiler`, `HeapProfiler` (snapshots, leak detection), `Coverage`, `GetPerformanceMetricsAsync` |
 | Authoring | `BrowserContext.Tracing` (HTML trace viewer), `StartRecordingAsync` (writes C#), `Page.PickLocatorAsync`, `Locator.SuggestAsync` |
 | Raw protocol | `BrowserContext.NewCDPSessionAsync`, `Browser.NewBrowserCDPSessionAsync` |
@@ -136,6 +192,19 @@ Override `LaunchOptions`, `ContextOptions`, `TraceOnFailure` (on by default) or
 
 ## Changes from the previous version
 
+- `WaitForFunctionAsync` calls the expression when it is a function and awaits promises, like `EvaluateAsync`.
+- Timeouts now also end a call that the page does not answer.
+- Closing the page that `Browser.NewPageAsync` returned closes its context too, unless the context has other
+  pages by then.
+- `CookieMatcher`, which `Page.CookiesAsync(urls)` uses, follows RFC 6265: a cookie without a leading dot in its
+  domain is for that host only, a path matches whole segments, expired cookies are left out, and secure cookies
+  match loopback addresses over HTTP.
+- `Worker.WaitForFunctionAsync` treats its expression like the page's does, and a worker's events are delivered
+  in order.
+- `Touchscreen.TapAsync` and `ScrollAsync` send raw touch events. A scroll moves slightly less than the distance
+  asked for, by the few pixels the browser uses to recognize the gesture.
+- Assertions and the `Page` shortcuts such as `ClickAsync(selector)` gained an optional `CancellationToken`;
+  code compiled against an older build must be recompiled.
 - `GotoAsync` and `ReloadAsync` return the document's `Response?` (null when nothing was requested).
 - `GoBackAsync` and `GoForwardAsync` return `HistoryNavigation(Navigated, Response)`, not `bool`.
 - `EvaluateAsync` and `EvaluateHandleAsync` call the expression when it evaluates to a function.
@@ -199,8 +268,22 @@ The package `TNagy.Blazor.BrowserAI` was considered and not referenced: it is a 
 component library, and its model code is JavaScript calling the same browser API. Calling
 the API from C# avoids pulling in an ASP.NET dependency.
 
+## Locator handlers and WebSocket mocks
+
+`Page.AddLocatorHandlerAsync(locator, handler)` runs `handler` when an action cannot proceed and the locator is
+visible, for example a cookie banner over the button being clicked. The action then retries. Handlers run only
+during actions, not during assertions or waits. `Times` removes a handler after that many runs.
+
+`Page.RouteWebSocketAsync(urlGlob, handler)` answers WebSockets that the page opens, without a server. The
+handler gets a `WebSocketRoute`: `OnMessage`, `Send`, `SendBinary`, `Close` and `OnClose`. Routes apply to
+documents that load after they are set, and to the current main document.
+
 ## Known gaps
 
+- WebSocket routes cannot forward to a real server (Playwright's `ConnectToServer`). A mocked socket never connects.
+- `ClickOptions.Delay` is the only action delay. Keyboard presses have no delay option.
+- Aria snapshots list elements with their role, name and states only. Text that is not a name is not included,
+  and templates match structure, not exact text.
 - Firefox and WebKit are not supported. Device presets emulate screen, touch and user agent in
   Chromium only.
 - xUnit and NUnit helpers are not provided.
@@ -220,13 +303,13 @@ the API from C# avoids pulling in an ASP.NET dependency.
 
 ### Not verified
 
-The library has been developed and tested on macOS with an installed Google Chrome. These have not
+The library has been developed on macOS and Linux and tested with an installed Google Chrome. These have not
 been tried:
 
 - A real Microsoft Edge. The test that launches it is inconclusive when Edge is absent.
 - A real Chrome for Testing download. `ChromeInstaller` is tested against a local server with fake
   archives.
-- Windows and Linux.
+- Windows.
 - The values of the device presets, which were written from memory and not checked against the
   devices.
 
@@ -239,12 +322,16 @@ dotnet test tests/TNagy.Webwright.Tests/TNagy.Webwright.Tests.csproj
 The tests use MSTest and run one at a time. Browser-dependent tests need Chrome and mark
 themselves inconclusive when it is missing. A full run takes several minutes. Per-test time limits are set in `test.runsettings` (two minutes per test).
 
+GitHub Actions ([ci.yml](https://github.com/nagytam/TNagy.Webwright/blob/main/.github/workflows/ci.yml)) builds and tests
+pull requests on Linux, macOS and Windows.
+
 The built-in AI model tests are currently `[Ignore]`d because they are very slow. The
 download-progress test among them downloads several gigabytes and also needs
 `WEBWRIGHT_ALLOW_MODEL_DOWNLOAD=1`.
 
 ## Project layout
 
+- `samples/TNagy.Webwright.Samples`: runnable examples
 - `src/TNagy.Webwright`: the library
 - `src/TNagy.Webwright/Internal`: CDP transport, process control, in-page JavaScript engine
 - `src/TNagy.Webwright.MSTest`: MSTest base classes
@@ -252,4 +339,4 @@ download-progress test among them downloads several gigabytes and also needs
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/nagytam/TNagy.Webwright/blob/main/LICENSE).

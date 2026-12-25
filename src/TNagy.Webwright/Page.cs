@@ -6,9 +6,11 @@ using System.Text.RegularExpressions;
 namespace TNagy.Webwright;
 
 /// <summary>A browser tab. Navigate it, query it with <see cref="Locator(string)"/>, and drive it with the keyboard and mouse.</summary>
-public sealed partial class Page
+public sealed partial class Page : ILocatorScope
 {
     private readonly object _sync = new();
+    // Delivers the page's events one at a time and in the order the browser reported them.
+    private readonly EventQueue _events = new();
     private readonly HashSet<string> _seenLifecycle = new();
     private readonly List<LifecycleWaiter> _lifecycleWaiters = new();
     private readonly TaskCompletionSource _firstNavigation = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -46,7 +48,10 @@ public sealed partial class Page
     /// <summary>Raised when a JavaScript dialog opens. If nobody subscribes, dialogs are dismissed automatically.</summary>
     public event Action<Dialog>? DialogOpened;
 
-    /// <summary>Raised when the page calls a console method such as console.log.</summary>
+    /// <summary>
+    /// Raised when the page calls a console method such as console.log. The page's console, error, frame and crash
+    /// events are delivered one at a time and in order, off the protocol thread.
+    /// </summary>
     public event Action<ConsoleMessage>? ConsoleMessageReceived;
 
     /// <summary>Raised for exceptions that the page's scripts, including those in its frames, did not catch.</summary>
@@ -58,15 +63,19 @@ public sealed partial class Page
     /// <summary>Raised when the page opens a window or tab, once it has committed its first document.</summary>
     public event Action<Page>? Popup;
 
+    /// <summary>The context the page belongs to.</summary>
     public BrowserContext Context { get; }
 
     /// <summary>The page that opened this one, or null when it was not opened by a page or the opener is closed.</summary>
     public Page? Opener => _opener is { IsClosed: false } opener ? opener : null;
 
+    /// <summary>Whether the page's renderer has crashed.</summary>
     public bool IsCrashed { get; private set; }
 
+    /// <summary>The page's keyboard.</summary>
     public Keyboard Keyboard { get; }
 
+    /// <summary>The page's mouse.</summary>
     public Mouse Mouse { get; }
 
     /// <summary>Records raw Chrome traces of this page.</summary>
@@ -105,6 +114,7 @@ public sealed partial class Page
     /// <summary>The URL of the main frame as last reported by the browser.</summary>
     public string Url { get; private set; } = "about:blank";
 
+    /// <summary>Whether the page has closed.</summary>
     public bool IsClosed
     {
         get
@@ -122,7 +132,21 @@ public sealed partial class Page
 
     internal string TargetId { get; }
 
+    /// <summary>Sets <see cref="DefaultTimeout"/>, in milliseconds.</summary>
     public void SetDefaultTimeout(double milliseconds) => DefaultTimeout = milliseconds;
+
+    // The size of the viewport scaled down to fit the recording size, which is the size of the frames Chrome sends.
+    private static (int Width, int Height)? ExpectedVideoFrame(BrowserNewContextOptions options)
+    {
+        if (options.ViewportSize is not { } viewport || viewport.Width <= 0 || viewport.Height <= 0)
+        {
+            return null;
+        }
+
+        var box = options.RecordVideoSize ?? new ViewportSize(800, 800);
+        var scale = Math.Min(1.0, Math.Min((double)box.Width / viewport.Width, (double)box.Height / viewport.Height));
+        return ((int)Math.Round(viewport.Width * scale), (int)Math.Round(viewport.Height * scale));
+    }
 
     // paused: false for a page that was running before the library attached to it.
     internal async Task InitializeAsync(BrowserNewContextOptions options, Page? opener, bool paused, CancellationToken cancellationToken)
@@ -151,7 +175,7 @@ public sealed partial class Page
         setup.AddRange(ApplyEmulation(Session, TargetKind.Page, cancellationToken));
         if (options.RecordVideoDir is { } videos)
         {
-            Video = new Video(videos);
+            Video = new Video(videos, ExpectedVideoFrame(options));
             Context.AddVideo(Video);
             var size = options.RecordVideoSize ?? new ViewportSize(800, 800);
             setup.Add(Session.SendAsync(
@@ -329,6 +353,13 @@ public sealed partial class Page
     public Task WaitForUrlAsync(string url, double? timeout = null, CancellationToken cancellationToken = default) =>
         WaitForUrlAsync(candidate => candidate == Context.ResolveUrl(url), $"waiting for URL \"{url}\"", timeout, cancellationToken);
 
+    /// <summary>Waits until the URL matches <paramref name="url"/>.</summary>
+    public Task WaitForUrlAsync(Regex url, double? timeout = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        return WaitForUrlAsync(url.IsMatch, $"waiting for URL matching {url}", timeout, cancellationToken);
+    }
+
     /// <summary>Waits until a predicate returns true for the current URL.</summary>
     public Task WaitForUrlAsync(Func<string, bool> predicate, double? timeout = null, CancellationToken cancellationToken = default) =>
         WaitForUrlAsync(predicate, "waiting for URL predicate", timeout, cancellationToken);
@@ -342,6 +373,7 @@ public sealed partial class Page
 
     // ----- Content and evaluation -----
 
+    /// <summary>The title of the document.</summary>
     public async Task<string> TitleAsync(CancellationToken cancellationToken = default) =>
         await EvaluateAsync<string>("document.title", cancellationToken).ConfigureAwait(false) ?? string.Empty;
 
@@ -372,14 +404,18 @@ public sealed partial class Page
     public Task<JSHandle> EvaluateHandleAsync(string expression, object? arg = null, CancellationToken cancellationToken = default) =>
         MainFrame.EvaluateHandleAsync(expression, arg, cancellationToken);
 
-    /// <summary>Waits until a JavaScript expression evaluates to a truthy value.</summary>
+    /// <summary>
+    /// Waits until a JavaScript expression evaluates to a truthy value. When the expression is a function, it is
+    /// called, and a promise is awaited: <c>"() =&gt; window.ready"</c> waits for <c>window.ready</c>.
+    /// </summary>
     public Task WaitForFunctionAsync(string expression, WaitForFunctionOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new WaitForFunctionOptions();
-        var wrapped = $"!!({expression})";
+        ArgumentException.ThrowIfNullOrWhiteSpace(expression);
+        var wrapped = Script.AsPredicate(expression);
         return Waiter.PollAsync(async ct =>
         {
-            var truthy = await EvaluateAsync<bool>(wrapped, ct).ConfigureAwait(false);
+            var truthy = Json.ValueOf<bool>(await EvaluateRemoteAsync(wrapped, returnByValue: true, ct).ConfigureAwait(false));
             return truthy ? Attempt<bool>.Done(true) : Attempt<bool>.Pending("expression is falsy");
         }, options.Timeout ?? DefaultTimeout, $"waiting for function \"{expression}\"", cancellationToken);
     }
@@ -389,61 +425,105 @@ public sealed partial class Page
     /// <summary>Creates a locator from a selector: CSS by default, or <c>css=</c>, <c>xpath=</c> (or a path starting with <c>//</c>), <c>text=</c>.</summary>
     public Locator Locator(string selector) => new(this, [LocatorStep.ParseSelector(selector)]);
 
+    /// <inheritdoc/>
     public Locator GetByText(string text, bool exact = false) => Root().GetByText(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByText(Regex text) => Root().GetByText(text);
 
+    /// <inheritdoc/>
     public Locator GetByRole(string role, GetByRoleOptions? options = null) => Root().GetByRole(role, options);
 
+    /// <inheritdoc/>
     public Locator GetByLabel(string text, bool exact = false) => Root().GetByLabel(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByLabel(Regex text) => Root().GetByLabel(text);
 
+    /// <inheritdoc/>
     public Locator GetByPlaceholder(string text, bool exact = false) => Root().GetByPlaceholder(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByPlaceholder(Regex text) => Root().GetByPlaceholder(text);
 
+    /// <inheritdoc/>
     public Locator GetByAltText(string text, bool exact = false) => Root().GetByAltText(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByAltText(Regex text) => Root().GetByAltText(text);
 
+    /// <inheritdoc/>
     public Locator GetByTestId(string testId) => Root().GetByTestId(testId);
 
+    /// <inheritdoc/>
     public Locator GetByTestId(Regex testId) => Root().GetByTestId(testId);
 
+    /// <inheritdoc/>
     public Locator GetByTitle(string text, bool exact = false) => Root().GetByTitle(text, exact);
 
+    /// <inheritdoc/>
     public Locator GetByTitle(Regex text) => Root().GetByTitle(text);
 
     /// <summary>Drags the element matching <paramref name="source"/> onto the one matching <paramref name="target"/>.</summary>
     public Task DragAndDropAsync(string source, string target, DragOptions? options = null, CancellationToken cancellationToken = default) =>
         Locator(source).DragToAsync(Locator(target), options, cancellationToken);
 
-    public Task DispatchEventAsync(string selector, string type, object? eventInit = null) => Locator(selector).DispatchEventAsync(type, eventInit);
+    /// <inheritdoc cref="Locator.DispatchEventAsync"/>
+    public Task DispatchEventAsync(string selector, string type, object? eventInit = null, double? timeout = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).DispatchEventAsync(type, eventInit, timeout, cancellationToken);
 
     // Convenience shortcuts that delegate to a CSS locator, mirroring Playwright's page.click(selector) family.
 
-    public Task ClickAsync(string selector, ClickOptions? options = null) => Locator(selector).ClickAsync(options);
+    /// <summary>Short for <c>Locator(selector).ClickAsync</c>.</summary>
+    public Task ClickAsync(string selector, ClickOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).ClickAsync(options, cancellationToken);
 
-    public Task FillAsync(string selector, string value, ActionOptions? options = null) => Locator(selector).FillAsync(value, options);
+    /// <summary>Short for <c>Locator(selector).FillAsync</c>.</summary>
+    public Task FillAsync(string selector, string value, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).FillAsync(value, options, cancellationToken);
 
-    public Task TypeAsync(string selector, string text, TypeOptions? options = null) => Locator(selector).TypeAsync(text, options);
+    /// <summary>Short for <c>Locator(selector).TypeAsync</c>.</summary>
+    public Task TypeAsync(string selector, string text, TypeOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).TypeAsync(text, options, cancellationToken);
 
-    public Task HoverAsync(string selector, ActionOptions? options = null) => Locator(selector).HoverAsync(options);
+    /// <summary>Short for <c>Locator(selector).PressAsync</c>.</summary>
+    public Task PressAsync(string selector, string key, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).PressAsync(key, options, cancellationToken);
 
-    public Task CheckAsync(string selector, ActionOptions? options = null) => Locator(selector).CheckAsync(options);
+    /// <summary>Short for <c>Locator(selector).HoverAsync</c>.</summary>
+    public Task HoverAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).HoverAsync(options, cancellationToken);
 
-    public Task UncheckAsync(string selector, ActionOptions? options = null) => Locator(selector).UncheckAsync(options);
+    /// <summary>Short for <c>Locator(selector).CheckAsync</c>.</summary>
+    public Task CheckAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).CheckAsync(options, cancellationToken);
 
+    /// <summary>Short for <c>Locator(selector).UncheckAsync</c>.</summary>
+    public Task UncheckAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).UncheckAsync(options, cancellationToken);
+
+    /// <summary>Short for <c>Locator(selector).SelectOptionAsync</c>.</summary>
     public Task<IReadOnlyList<string>> SelectOptionAsync(string selector, params string[] values) => Locator(selector).SelectOptionAsync(values);
 
-    public Task<string?> TextContentAsync(string selector) => Locator(selector).TextContentAsync();
+    /// <summary>Short for <c>Locator(selector).SelectOptionAsync</c>.</summary>
+    public Task<IReadOnlyList<string>> SelectOptionAsync(string selector, string[] values, CancellationToken cancellationToken) =>
+        Locator(selector).SelectOptionAsync(values, null, cancellationToken);
 
-    public Task<string?> InnerTextAsync(string selector) => Locator(selector).InnerTextAsync();
+    /// <summary>Short for <c>Locator(selector).TextContentAsync</c>.</summary>
+    public Task<string?> TextContentAsync(string selector, CancellationToken cancellationToken = default) =>
+        Locator(selector).TextContentAsync(null, cancellationToken);
 
-    public Task<bool> IsVisibleAsync(string selector) => Locator(selector).IsVisibleAsync();
+    /// <summary>Short for <c>Locator(selector).InnerTextAsync</c>.</summary>
+    public Task<string?> InnerTextAsync(string selector, CancellationToken cancellationToken = default) =>
+        Locator(selector).InnerTextAsync(null, cancellationToken);
 
-    public Task WaitForSelectorAsync(string selector, WaitForOptions? options = null) => Locator(selector).WaitForAsync(options);
+    /// <summary>Short for <c>Locator(selector).IsVisibleAsync</c>.</summary>
+    public Task<bool> IsVisibleAsync(string selector, CancellationToken cancellationToken = default) =>
+        Locator(selector).IsVisibleAsync(cancellationToken);
+
+    /// <summary>Short for <c>Locator(selector).WaitForAsync</c>.</summary>
+    public Task WaitForSelectorAsync(string selector, WaitForOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).WaitForAsync(options, cancellationToken);
 
     private Locator Root() => new(this, Array.Empty<LocatorStep>());
 
@@ -505,10 +585,12 @@ public sealed partial class Page
 
     // ----- Lifecycle -----
 
+    /// <summary>Closes the page. Safe to call more than once.</summary>
     public async Task CloseAsync(CancellationToken cancellationToken = default)
     {
         if (IsClosed)
         {
+            await CloseOwnedContextAsync().ConfigureAwait(false);
             return;
         }
 
@@ -526,7 +608,14 @@ public sealed partial class Page
         {
             await video.FinishAsync().ConfigureAwait(false);
         }
+
+        await CloseOwnedContextAsync().ConfigureAwait(false);
     }
+
+    /// <summary>Set for the page of <see cref="Browser.NewPageAsync"/>.</summary>
+    internal bool OwnsContext { get; set; }
+
+    private Task CloseOwnedContextAsync() => OwnsContext && Context.Pages.Count == 0 ? Context.CloseAsync() : Task.CompletedTask;
 
     internal void MarkClosed()
     {
@@ -543,6 +632,13 @@ public sealed partial class Page
         _firstNavigation.TrySetResult();
         CloseChildTargets();
         Network.Close();
+
+        // The browser may never answer what it is still working on. A crash has already said why.
+        if (!IsCrashed)
+        {
+            Session.Abort(command => new TargetClosedException($"Cannot complete \"{command}\": the page is closed."));
+        }
+
         Session.Dispose();
         _ = Video?.FinishAsync();
         Closed?.Invoke();
@@ -711,7 +807,7 @@ public sealed partial class Page
                 if (ConsoleMessageReceived is { } handler)
                 {
                     var message = ParseConsoleMessage(parameters);
-                    _ = Task.Run(() => handler(message));
+                    _events.Post(() => handler(message));
                 }
 
                 break;
@@ -726,7 +822,7 @@ public sealed partial class Page
                 if (PageError is { } handler)
                 {
                     var error = TNagy.Webwright.PageError.Parse(parameters);
-                    _ = Task.Run(() => handler(error));
+                    _events.Post(() => handler(error));
                 }
 
                 break;

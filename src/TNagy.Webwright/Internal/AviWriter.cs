@@ -183,7 +183,7 @@ internal sealed class AviWriter : IDisposable
         w.Write("movi"u8);
     }
 
-    private static (int Width, int Height) JpegSize(byte[] jpeg)
+    internal static (int Width, int Height) JpegSize(byte[] jpeg)
     {
         // Walk the segments to the start-of-frame marker.
         for (var i = 2; i + 9 < jpeg.Length && jpeg[i] == 0xFF;)

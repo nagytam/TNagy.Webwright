@@ -42,23 +42,22 @@ public sealed partial class BrowserContext
     /// <summary>Returns a running service worker, waiting for one to start if there is none.</summary>
     public async Task<Worker> WaitForServiceWorkerAsync(double? timeout = null, CancellationToken cancellationToken = default)
     {
-        var next = EventWaiter.WaitAsync<Worker>(
-            h => ServiceWorkerCreated += h,
-            h => ServiceWorkerCreated -= h,
-            async () =>
+        return await EventWaiter.WaitAsync<Worker>(
+            handler =>
             {
-                // Subscribed now; a worker that is already running needs no event.
+                ServiceWorkerCreated += handler;
+
+                // One that is already running needs no event.
                 if (ServiceWorkers is [var running, ..])
                 {
-                    EventWaiter.Raise(ServiceWorkerCreated, running);
+                    handler(running);
                 }
-
-                await Task.CompletedTask.ConfigureAwait(false);
             },
+            handler => ServiceWorkerCreated -= handler,
+            null,
             timeout ?? DefaultTimeout,
             "waiting for a service worker",
-            cancellationToken);
-        return await next.ConfigureAwait(false);
+            cancellationToken).ConfigureAwait(false);
     }
 
     private Task<Page> PageWaiter(Func<Task>? action, double? timeout, CancellationToken cancellationToken) =>

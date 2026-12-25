@@ -19,11 +19,34 @@ public sealed partial class BrowserContext
             throw new WebwrightException("Recording is already in progress.");
         }
 
-        // Once per context: an exposed function cannot be taken back. Its calls are read in Page.OnBindingCalled.
-        _recorderInstalled ??= Task.WhenAll(
-            ExposeFunctionAsync(CodeRecorder.BindingName, (JsonElement _) => { }, cancellationToken),
-            AddInitScriptAsync(CodeRecorder.Script, cancellationToken));
-        await _recorderInstalled.ConfigureAwait(false);
+        try
+        {
+            await AttachRecorderAsync(recorder, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Another attempt must be possible.
+            EndRecording(recorder);
+            throw;
+        }
+
+        return recorder;
+    }
+
+    private async Task AttachRecorderAsync(CodeRecorder recorder, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Once per context: an exposed function cannot be taken back, so cancelling only stops the wait for it.
+        // Its calls are read in Page.OnBindingCalled.
+        if (_recorderInstalled is null or { IsFaulted: true } or { IsCanceled: true })
+        {
+            _recorderInstalled = Task.WhenAll(
+                ExposeFunctionAsync(CodeRecorder.BindingName, (JsonElement _) => { }, CancellationToken.None),
+                AddInitScriptAsync(CodeRecorder.Script, CancellationToken.None));
+        }
+
+        await _recorderInstalled.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         foreach (var page in Pages)
         {
@@ -43,8 +66,6 @@ public sealed partial class BrowserContext
                 }
             }
         }
-
-        return recorder;
     }
 
     internal void EndRecording(CodeRecorder recorder) => Interlocked.CompareExchange(ref _recorder, null, recorder);

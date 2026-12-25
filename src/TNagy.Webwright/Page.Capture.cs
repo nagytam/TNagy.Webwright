@@ -150,7 +150,7 @@ public sealed partial class Page
                 generateDocumentOutline = options.Outline,
             },
             cancellationToken).ConfigureAwait(false);
-        var bytes = Convert.FromBase64String(response.GetProperty("data").GetString()!);
+        var bytes = response.GetProperty("data").GetBytesFromBase64();
         if (options.Path is { } path)
         {
             await File.WriteAllBytesAsync(path, bytes, cancellationToken).ConfigureAwait(false);
@@ -235,7 +235,7 @@ public sealed partial class Page
                     captureBeyondViewport = options.FullPage || area is not null,
                 },
                 cancellationToken).ConfigureAwait(false);
-            return Convert.FromBase64String(response.GetProperty("data").GetString()!);
+            return response.GetProperty("data").GetBytesFromBase64();
         }
         finally
         {
@@ -292,6 +292,7 @@ public sealed partial class Page
             foreach (var match in await locator.AllAsync(cancellationToken).ConfigureAwait(false))
             {
                 var (count, element) = await match.ResolveAsync(cancellationToken).ConfigureAwait(false);
+                using var owned = match.Lease(element);
                 if (count == 1)
                 {
                     var box = await element!.ViewportBoxAsync(cancellationToken).ConfigureAwait(false);

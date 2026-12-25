@@ -10,7 +10,7 @@ namespace TNagy.Webwright;
 /// auto-wait until the element is attached, visible, enabled and receiving pointer events.
 /// Actions are strict: they fail if the locator matches more than one element. Use <see cref="First"/>, <see cref="Nth"/> or <see cref="Filter"/> to narrow it.
 /// </summary>
-public sealed partial class Locator
+public sealed partial class Locator : ILocatorScope
 {
     private readonly IReadOnlyList<LocatorStep> _steps;
     private readonly Frame? _frame; // Where resolution starts; null for the main frame.
@@ -28,6 +28,7 @@ public sealed partial class Locator
         _frame = frame;
     }
 
+    /// <summary>The page the locator searches.</summary>
     public Page Page { get; }
 
     /// <summary>The document inside this iframe element.</summary>
@@ -41,9 +42,13 @@ public sealed partial class Locator
 
     // ----- Chaining -----
 
+    // A member cannot be named after its class, so the class offers Locate and the interface forwards to it.
+    Locator ILocatorScope.Locator(string selector) => Locate(selector);
+
     /// <summary>Finds elements inside the elements of this locator.</summary>
     public Locator Locate(string selector) => Chain(LocatorStep.ParseSelector(selector));
 
+    /// <inheritdoc/>
     public Locator GetByText(string text, bool exact = false) => Chain(new LocatorStep("text", text, Exact: exact));
 
     /// <summary>Elements whose whitespace-normalized text matches. The expression is evaluated by the page's JavaScript engine.</summary>
@@ -58,26 +63,62 @@ public sealed partial class Locator
         {
             Pattern = options?.NameRegex is { } pattern ? JsRegex.From(pattern) : null,
             IncludeHidden = options?.IncludeHidden ?? false,
+            States = RoleStates(options),
         });
 
+    private static IReadOnlyDictionary<string, string>? RoleStates(GetByRoleOptions? options)
+    {
+        if (options is null)
+        {
+            return null;
+        }
+
+        var states = new Dictionary<string, string>();
+        void Add(string key, string? value)
+        {
+            if (value is not null)
+            {
+                states[key] = value;
+            }
+        }
+
+        Add("checked", options.Checked?.ToString().ToLowerInvariant());
+        Add("disabled", options.Disabled?.ToString().ToLowerInvariant());
+        Add("expanded", options.Expanded?.ToString().ToLowerInvariant());
+        Add("level", options.Level?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Add("pressed", options.Pressed?.ToString().ToLowerInvariant());
+        Add("selected", options.Selected?.ToString().ToLowerInvariant());
+        return states.Count == 0 ? null : states;
+    }
+
+    /// <inheritdoc/>
     public Locator GetByLabel(string text, bool exact = false) => Chain(new LocatorStep("label", text, Exact: exact));
 
+    /// <inheritdoc/>
     public Locator GetByLabel(Regex text) => Chain(new LocatorStep("label") { Pattern = JsRegex.From(text) });
 
+    /// <inheritdoc/>
     public Locator GetByPlaceholder(string text, bool exact = false) => Chain(new LocatorStep("placeholder", text, Exact: exact));
 
+    /// <inheritdoc/>
     public Locator GetByPlaceholder(Regex text) => Chain(new LocatorStep("placeholder") { Pattern = JsRegex.From(text) });
 
+    /// <inheritdoc/>
     public Locator GetByAltText(string text, bool exact = false) => Chain(new LocatorStep("alt", text, Exact: exact));
 
+    /// <inheritdoc/>
     public Locator GetByAltText(Regex text) => Chain(new LocatorStep("alt") { Pattern = JsRegex.From(text) });
 
+    /// <inheritdoc/>
     public Locator GetByTestId(string testId) => Chain(new LocatorStep("testid", testId, Exact: true));
 
+    /// <inheritdoc/>
     public Locator GetByTestId(Regex testId) => Chain(new LocatorStep("testid") { Pattern = JsRegex.From(testId) });
 
+    /// <inheritdoc/>
     public Locator GetByTitle(string text, bool exact = false) => Chain(new LocatorStep("title", text, Exact: exact));
 
+    /// <inheritdoc/>
     public Locator GetByTitle(Regex text) => Chain(new LocatorStep("title") { Pattern = JsRegex.From(text) });
 
     /// <summary>Matches the first element of the current set.</summary>
@@ -157,6 +198,7 @@ public sealed partial class Locator
 
     private Locator Chain(params LocatorStep[] more) => new(Page, _steps.Concat(more).ToArray(), _frame);
 
+    /// <summary>A short description, for messages.</summary>
     public override string ToString() =>
         _element is not null ? "element handle" : "Locator(" + (_frame is null ? string.Empty : _frame + " >> ") + LocatorStep.Describe(_steps) + ")";
 
@@ -165,35 +207,44 @@ public sealed partial class Locator
     /// <summary>Number of matching elements right now. Does not wait.</summary>
     public async Task<int> CountAsync(CancellationToken cancellationToken = default)
     {
-        var (count, _) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+        var (count, element) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+        Release(element);
         return count;
     }
 
+    /// <summary>The <c>textContent</c> of every matching element, right now. Does not wait.</summary>
     public Task<IReadOnlyList<string>> AllTextContentsAsync(CancellationToken cancellationToken = default) =>
         ValuesAsync("textContent", cancellationToken);
 
+    /// <summary>The <c>innerText</c> of every matching element, right now. Does not wait.</summary>
     public Task<IReadOnlyList<string>> AllInnerTextsAsync(CancellationToken cancellationToken = default) =>
         ValuesAsync("innerText", cancellationToken);
 
     // ----- Reads (auto-wait for attachment) -----
 
+    /// <summary>The <c>textContent</c> of the element, waiting for there to be one.</summary>
     public Task<string?> TextContentAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         ReadValueAsync("get text content", timeout, (el, ct) => el.CallValueAsync<string>("function(){ return this.textContent; }", ct), cancellationToken);
 
+    /// <summary>The rendered text of the element, waiting for there to be one.</summary>
     public Task<string?> InnerTextAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         ReadValueAsync("get inner text", timeout, (el, ct) => el.CallValueAsync<string>("function(){ return this.innerText; }", ct), cancellationToken);
 
+    /// <summary>The <c>innerHTML</c> of the element, waiting for there to be one.</summary>
     public Task<string?> InnerHTMLAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         ReadValueAsync("get inner HTML", timeout, (el, ct) => el.CallValueAsync<string>("function(){ return this.innerHTML; }", ct), cancellationToken);
 
+    /// <summary>The value of the form control, waiting for there to be one.</summary>
     public Task<string?> InputValueAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         ReadValueAsync("get input value", timeout, (el, ct) => el.CallValueAsync<string>(
             "function(){ if (!('value' in this)) throw new Error('Element does not have a value'); return this.value; }", ct), cancellationToken);
 
+    /// <summary>An attribute of the element, or null when it has none. Waits for the element.</summary>
     public Task<string?> GetAttributeAsync(string name, double? timeout = null, CancellationToken cancellationToken = default) =>
         ReadValueAsync("get attribute " + name, timeout, (el, ct) => el.CallValueAsync<string>(
             "function(n){ return this.getAttribute(n); }", ct, name), cancellationToken);
 
+    /// <summary>Where the visible element is, in CSS pixels of the page's viewport.</summary>
     public Task<BoundingBox?> BoundingBoxAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         PerformAsync("get bounding box", timeout, VisibleReadiness, async (el, ct) =>
         {
@@ -235,21 +286,27 @@ public sealed partial class Locator
     public async Task<bool> IsVisibleAsync(CancellationToken cancellationToken = default) =>
         (await InspectOrNullAsync(cancellationToken).ConfigureAwait(false))?.Visible ?? false;
 
+    /// <summary>True when the element is not visible or does not exist. Does not wait.</summary>
     public async Task<bool> IsHiddenAsync(CancellationToken cancellationToken = default) => !await IsVisibleAsync(cancellationToken).ConfigureAwait(false);
 
+    /// <summary>True when the element exists and is enabled. Does not wait.</summary>
     public async Task<bool> IsEnabledAsync(CancellationToken cancellationToken = default) =>
         (await InspectOrNullAsync(cancellationToken).ConfigureAwait(false))?.Enabled ?? false;
 
+    /// <summary>True when the element is disabled or does not exist. Does not wait.</summary>
     public async Task<bool> IsDisabledAsync(CancellationToken cancellationToken = default) => !await IsEnabledAsync(cancellationToken).ConfigureAwait(false);
 
+    /// <summary>True when the element exists, is enabled and is not read-only. Does not wait.</summary>
     public async Task<bool> IsEditableAsync(CancellationToken cancellationToken = default) =>
         (await InspectOrNullAsync(cancellationToken).ConfigureAwait(false))?.Editable ?? false;
 
+    /// <summary>Whether the checkbox or radio button is checked. Waits for the element.</summary>
     public Task<bool> IsCheckedAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         PerformAsync("check state", timeout, null, async (el, ct) => Attempt<bool>.Done((await el.InspectAsync(ct).ConfigureAwait(false)).Checked), cancellationToken);
 
     // ----- Actions (auto-wait for actionability) -----
 
+    /// <summary>Waits until the element can be clicked, then clicks its center.</summary>
     public async Task ClickAsync(ClickOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new ClickOptions();
@@ -270,6 +327,7 @@ public sealed partial class Locator
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Waits until the element can be clicked, then double-clicks it.</summary>
     public Task DblClickAsync(ActionOptions? options = null, CancellationToken cancellationToken = default)
     {
         var click = options as ClickOptions;
@@ -283,10 +341,12 @@ public sealed partial class Locator
                 Modifiers = click?.Modifiers ?? KeyModifiers.None,
                 Position = click?.Position,
                 Trial = click?.Trial ?? false,
+                Delay = click?.Delay ?? 0,
             },
             cancellationToken);
     }
 
+    /// <summary>Waits until the element can be hovered, then moves the mouse over it.</summary>
     public async Task HoverAsync(ActionOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new ActionOptions();
@@ -427,7 +487,8 @@ public sealed partial class Locator
             if (!typed)
             {
                 typed = true;
-                await Page.Keyboard.TypeAsync(text, options.Delay, ct).ConfigureAwait(false);
+                // Typing with a delay may rightly take longer than the timeout for finding the element.
+                await Page.Keyboard.TypeAsync(text, options.Delay, cancellationToken).ConfigureAwait(false);
             }
 
             return Attempt<bool>.Done(true);
@@ -440,6 +501,35 @@ public sealed partial class Locator
             await el.CallAsync(function, ct, arguments).ConfigureAwait(false);
             return Attempt<bool>.Done(true);
         }, cancellationToken);
+
+    /// <summary>The accessible description the browser computes for the element (from aria-describedby, title, and so on).</summary>
+    public Task<string?> AccessibleDescriptionAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
+        ReadValueAsync("get accessible description", timeout,
+            async (el, ct) => (await AccessibilityInspector.DescribeElementAsync(el.Scope.Session, el.ObjectId, ct).ConfigureAwait(false)).Description, cancellationToken);
+
+    /// <summary>The message that aria-errormessage points to, while the element is marked aria-invalid. Empty otherwise.</summary>
+    public Task<string?> AccessibleErrorMessageAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
+        ReadValueAsync("get accessible error message", timeout, (el, ct) => el.CallValueAsync<string>(
+            "function(){ return window.__webwright.errorMessage(this); }", ct), cancellationToken);
+
+    /// <summary>
+    /// The ARIA snapshot of the element: one line per accessible node, with its role, name and states, children indented.
+    /// Use it to assert structure with <see cref="LocatorAssertions.ToMatchAriaSnapshotAsync"/>.
+    /// </summary>
+    public Task<string> AriaSnapshotAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
+        PerformAsync("aria snapshot", timeout, null, async (el, ct) =>
+        {
+            var nodes = await el.CallValueAsync<List<AriaNode>>("function(){ return window.__webwright.ariaSnapshot(this); }", ct).ConfigureAwait(false);
+            return Attempt<string>.Done(AriaSnapshot.Format(nodes ?? new List<AriaNode>()));
+        }, cancellationToken);
+
+    /// <summary>The ARIA tree of the single matching element, or null when nothing matches. Does not wait.</summary>
+    internal async Task<IReadOnlyList<AriaNode>?> AriaTreeOrNullAsync(CancellationToken cancellationToken)
+    {
+        var (found, nodes) = await ReadAsync(
+            (el, ct) => el.CallValueAsync<List<AriaNode>>("function(){ return window.__webwright.ariaSnapshot(this); }", ct), cancellationToken).ConfigureAwait(false);
+        return found ? nodes ?? new List<AriaNode>() : null;
+    }
 
     /// <summary>The accessible role the browser computes for the element (e.g. "button"), exact rather than approximated.</summary>
     public Task<string?> AccessibleRoleAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
@@ -462,6 +552,7 @@ public sealed partial class Locator
         }, cancellationToken, tracedValue: value).ConfigureAwait(false);
     }
 
+    /// <summary>Empties the input or editable element.</summary>
     public Task ClearAsync(ActionOptions? options = null, CancellationToken cancellationToken = default) =>
         FillAsync(string.Empty, options, cancellationToken);
 
@@ -472,7 +563,7 @@ public sealed partial class Locator
         await PerformAsync("type into", options.Timeout, options.Force ? null : EditableReadiness, async (el, ct) =>
         {
             await el.CallAsync("function(){ this.focus(); return true; }", ct).ConfigureAwait(false);
-            await Page.Keyboard.TypeAsync(text, options.Delay, ct).ConfigureAwait(false);
+            await Page.Keyboard.TypeAsync(text, options.Delay, cancellationToken).ConfigureAwait(false);
             return Attempt<bool>.Done(true);
         }, cancellationToken, tracedValue: text).ConfigureAwait(false);
     }
@@ -489,6 +580,7 @@ public sealed partial class Locator
         }, cancellationToken, tracedName: "press", tracedValue: key).ConfigureAwait(false);
     }
 
+    /// <summary>Gives the element keyboard focus.</summary>
     public Task FocusAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         PerformAsync("focus", timeout, null, async (el, ct) =>
         {
@@ -496,9 +588,11 @@ public sealed partial class Locator
             return Attempt<bool>.Done(true);
         }, cancellationToken);
 
+    /// <summary>Checks the checkbox or radio button, clicking it only when needed.</summary>
     public Task CheckAsync(ActionOptions? options = null, CancellationToken cancellationToken = default) =>
         SetCheckedAsync(true, options, cancellationToken);
 
+    /// <summary>Unchecks the checkbox, clicking it only when needed.</summary>
     public Task UncheckAsync(ActionOptions? options = null, CancellationToken cancellationToken = default) =>
         SetCheckedAsync(false, options, cancellationToken);
 
@@ -531,6 +625,13 @@ public sealed partial class Locator
         }, cancellationToken, tracedName: checkedState ? "check" : "uncheck").ConfigureAwait(false);
     }
 
+    /// <summary>Selects the option of a select element with this value or label. Returns the selected values.</summary>
+    public Task<IReadOnlyList<string>> SelectOptionAsync(string value, ActionOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return SelectOptionAsync([value], options, cancellationToken);
+    }
+
     /// <summary>Selects options of a select element by value or label. Returns the selected values.</summary>
     public Task<IReadOnlyList<string>> SelectOptionAsync(string[] values, ActionOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -543,6 +644,7 @@ public sealed partial class Locator
         }, cancellationToken, tracedValue: string.Join(", ", values));
     }
 
+    /// <summary>Scrolls until the element is in the viewport.</summary>
     public Task ScrollIntoViewIfNeededAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         PerformAsync("scroll into view", timeout, null, async (el, ct) =>
         {
@@ -585,6 +687,7 @@ public sealed partial class Locator
             ct => SafeAsync(async token =>
             {
                 var (count, element) = await ResolveAsync(token).ConfigureAwait(false);
+                using var owned = Lease(element);
                 EnsureSingle(count);
                 if (state == WaitForState.Detached)
                 {
@@ -616,6 +719,7 @@ public sealed partial class Locator
     internal async Task<ElementState?> InspectOrNullAsync(CancellationToken cancellationToken)
     {
         var (count, element) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+        using var owned = Lease(element);
         EnsureSingle(count);
         return count == 0 ? null : await element!.InspectAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -624,6 +728,7 @@ public sealed partial class Locator
     internal async Task<(bool Found, T? Value)> ReadAsync<T>(Func<ElementHandle, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
     {
         var (count, element) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+        using var owned = Lease(element);
         EnsureSingle(count);
         if (count == 0)
         {
@@ -717,6 +822,7 @@ public sealed partial class Locator
 
             var spec = LocatorStep.Serialize(_steps.Skip(start).Take(i - start));
             var (count, element) = await QueryAsync(frame, spec, cancellationToken).ConfigureAwait(false);
+            using var owned = Lease(element);
             EnsureSingle(count);
             if (element is null
                 || await Page.ContentFrameAsync(frame, element.ObjectId, cancellationToken).ConfigureAwait(false) is not { } child)
@@ -729,6 +835,25 @@ public sealed partial class Locator
         }
 
         return (frame, LocatorStep.Serialize(_steps.Skip(start)));
+    }
+
+    /// <summary>
+    /// A handle keeps its node alive in the page until it is released, so those a locator made for itself are
+    /// released as soon as it is done with them.
+    /// </summary>
+    internal void Release(ElementHandle? element)
+    {
+        if (element is not null && !ReferenceEquals(element, _element))
+        {
+            _ = Script.ReleaseAsync(element.Session, element.ObjectId);
+        }
+    }
+
+    internal HandleLease Lease(ElementHandle? element) => new(this, element);
+
+    internal readonly struct HandleLease(Locator owner, ElementHandle? element) : IDisposable
+    {
+        public void Dispose() => owner.Release(element);
     }
 
     private void EnsureSingle(int count)
@@ -763,8 +888,11 @@ public sealed partial class Locator
             var (count, handle) = await ResolveAsync(token).ConfigureAwait(false);
             if (count == 0)
             {
-                return Attempt<T>.Pending("element(s) not found");
+                return await BlockedAsync<T>("element(s) not found", token).ConfigureAwait(false);
             }
+
+            // Kept only when the handle itself is the result.
+            using var owned = Lease(typeof(T) == typeof(ElementHandle) ? null : handle);
 
             EnsureSingle(count);
             if (entry is not null && secret)
@@ -783,11 +911,12 @@ public sealed partial class Locator
                 var reason = readiness(state);
                 if (reason is not null)
                 {
-                    return Attempt<T>.Pending(reason);
+                    return await BlockedAsync<T>(reason, token).ConfigureAwait(false);
                 }
             }
 
-            return await perform(handle!, token).ConfigureAwait(false);
+            var attempt = await perform(handle!, token).ConfigureAwait(false);
+            return attempt.IsDone ? attempt : await BlockedAsync<T>(attempt.State, token).ConfigureAwait(false);
         }, ct), timeout ?? Page.DefaultTimeout, $"{action} {this}", cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (entry is not null)
@@ -805,6 +934,12 @@ public sealed partial class Locator
             }
         }
     }
+
+    // An attempt that cannot proceed gives the locator handlers a chance to clear the way, such as a cookie banner.
+    private async Task<Attempt<T>> BlockedAsync<T>(string reason, CancellationToken cancellationToken) =>
+        await Page.RunLocatorHandlersAsync(cancellationToken).ConfigureAwait(false)
+            ? Attempt<T>.Pending("a locator handler ran")
+            : Attempt<T>.Pending(reason);
 
     private const string Redacted = "***";
 

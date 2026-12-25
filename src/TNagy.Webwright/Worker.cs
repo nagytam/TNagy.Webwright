@@ -8,6 +8,7 @@ namespace TNagy.Webwright;
 public sealed class Worker
 {
     private readonly Func<double> _defaultTimeout;
+    private readonly EventQueue _events = new();
     private int _closed;
 
     internal Worker(CdpSession session, string url, Func<double> defaultTimeout)
@@ -73,15 +74,19 @@ public sealed class Worker
         return response.GetProperty("result").Clone();
     }
 
-    /// <summary>Waits until a JavaScript expression evaluates to a truthy value in the worker.</summary>
-    public Task WaitForFunctionAsync(string expression, double? timeout = null, CancellationToken cancellationToken = default) =>
-        Waiter.PollAsync(
-            async ct => await EvaluateAsync<bool>($"!!({expression})", ct).ConfigureAwait(false)
+    /// <inheritdoc cref="Page.WaitForFunctionAsync"/>
+    public Task WaitForFunctionAsync(string expression, double? timeout = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(expression);
+        var wrapped = Script.AsPredicate(expression);
+        return Waiter.PollAsync(
+            async ct => Json.ValueOf<bool>(await EvaluateRemoteAsync(wrapped, returnByValue: true, ct).ConfigureAwait(false))
                 ? Attempt<bool>.Done(true)
                 : Attempt<bool>.Pending("expression is falsy"),
             timeout ?? _defaultTimeout(),
             $"waiting for function \"{expression}\" in the worker",
             cancellationToken);
+    }
 
     internal void MarkClosed()
     {
@@ -92,10 +97,7 @@ public sealed class Worker
 
         Session.Abort(method => new TargetClosedException($"Cannot complete \"{method}\": the worker is closed."));
         Session.Dispose();
-        if (Closed is { } handler)
-        {
-            _ = Task.Run(() => handler(this));
-        }
+        _events.Post(() => EventWaiter.Raise(Closed, this));
     }
 
     private void OnEvent(string method, JsonElement parameters)
@@ -103,12 +105,12 @@ public sealed class Worker
         if (method == "Runtime.consoleAPICalled" && ConsoleMessageReceived is { } console)
         {
             var message = Page.ParseConsoleMessage(parameters);
-            _ = Task.Run(() => console(message));
+            _events.Post(() => EventWaiter.Raise(console, message));
         }
         else if (method == "Runtime.exceptionThrown" && Error is { } error)
         {
             var failure = PageError.Parse(parameters);
-            _ = Task.Run(() => error(failure));
+            _events.Post(() => EventWaiter.Raise(error, failure));
         }
     }
 }

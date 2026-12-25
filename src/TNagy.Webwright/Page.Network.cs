@@ -36,15 +36,19 @@ public sealed partial class Page
     public Task<Request> WaitForRequestAsync(string urlGlob, double? timeout = null, CancellationToken cancellationToken = default) =>
         RequestWaiter(ByUrl(UrlMatcher.From(Context.ResolveGlob(urlGlob))), null, timeout, cancellationToken);
 
+    /// <summary>Waits for the next matching request. Start it before what causes the request.</summary>
     public Task<Request> WaitForRequestAsync(Regex url, double? timeout = null, CancellationToken cancellationToken = default) =>
         RequestWaiter(ByUrl(UrlMatcher.From(url)), null, timeout, cancellationToken);
 
+    /// <summary>Waits for the next matching request. Start it before what causes the request.</summary>
     public Task<Request> WaitForRequestAsync(Func<Request, bool> predicate, double? timeout = null, CancellationToken cancellationToken = default) =>
         RequestWaiter(predicate, null, timeout, cancellationToken);
 
+    /// <summary>Runs <paramref name="action"/> and returns the matching request it causes.</summary>
     public Task<Request> RunAndWaitForRequestAsync(Func<Task> action, string urlGlob, double? timeout = null, CancellationToken cancellationToken = default) =>
         RequestWaiter(ByUrl(UrlMatcher.From(Context.ResolveGlob(urlGlob))), action, timeout, cancellationToken);
 
+    /// <summary>Runs <paramref name="action"/> and returns the matching request it causes.</summary>
     public Task<Request> RunAndWaitForRequestAsync(Func<Task> action, Func<Request, bool> predicate, double? timeout = null, CancellationToken cancellationToken = default) =>
         RequestWaiter(predicate, action, timeout, cancellationToken);
 
@@ -52,22 +56,28 @@ public sealed partial class Page
     public Task<Response> WaitForResponseAsync(string urlGlob, double? timeout = null, CancellationToken cancellationToken = default) =>
         ResponseWaiter(ResponseByUrl(UrlMatcher.From(Context.ResolveGlob(urlGlob))), null, timeout, cancellationToken);
 
+    /// <summary>Waits for the next matching response. Start it before what causes the request.</summary>
     public Task<Response> WaitForResponseAsync(Regex url, double? timeout = null, CancellationToken cancellationToken = default) =>
         ResponseWaiter(ResponseByUrl(UrlMatcher.From(url)), null, timeout, cancellationToken);
 
+    /// <summary>Waits for the next matching response. Start it before what causes the request.</summary>
     public Task<Response> WaitForResponseAsync(Func<Response, bool> predicate, double? timeout = null, CancellationToken cancellationToken = default) =>
         ResponseWaiter(predicate, null, timeout, cancellationToken);
 
+    /// <summary>Runs <paramref name="action"/> and returns the matching response it causes.</summary>
     public Task<Response> RunAndWaitForResponseAsync(Func<Task> action, string urlGlob, double? timeout = null, CancellationToken cancellationToken = default) =>
         ResponseWaiter(ResponseByUrl(UrlMatcher.From(Context.ResolveGlob(urlGlob))), action, timeout, cancellationToken);
 
+    /// <summary>Runs <paramref name="action"/> and returns the matching response it causes.</summary>
     public Task<Response> RunAndWaitForResponseAsync(Func<Task> action, Func<Response, bool> predicate, double? timeout = null, CancellationToken cancellationToken = default) =>
         ResponseWaiter(predicate, action, timeout, cancellationToken);
 
+    /// <summary>Waits for the page to open a WebSocket.</summary>
     public Task<WebSocket> WaitForWebSocketAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         EventWaiter.WaitAsync<WebSocket>(
             h => WebSocket += h, h => WebSocket -= h, null, timeout ?? DefaultTimeout, "waiting for a WebSocket", cancellationToken);
 
+    /// <summary>Runs <paramref name="action"/> and returns the WebSocket it opens.</summary>
     public Task<WebSocket> RunAndWaitForWebSocketAsync(Func<Task> action, double? timeout = null, CancellationToken cancellationToken = default) =>
         EventWaiter.WaitAsync<WebSocket>(
             h => WebSocket += h, h => WebSocket -= h, action, timeout ?? DefaultTimeout, "waiting for a WebSocket", cancellationToken);
@@ -92,18 +102,24 @@ public sealed partial class Page
     public Task RouteAsync(string urlGlob, Func<Route, Task> handler, RouteOptions? options = null, CancellationToken cancellationToken = default) =>
         AddRouteAsync(UrlMatcher.From(Context.ResolveGlob(urlGlob)), handler, options, cancellationToken);
 
+    /// <inheritdoc cref="RouteAsync(string, Func{Route, Task}, RouteOptions?, CancellationToken)"/>
     public Task RouteAsync(Regex url, Func<Route, Task> handler, RouteOptions? options = null, CancellationToken cancellationToken = default) =>
         AddRouteAsync(UrlMatcher.From(url), handler, options, cancellationToken);
 
+    /// <inheritdoc cref="RouteAsync(string, Func{Route, Task}, RouteOptions?, CancellationToken)"/>
     public Task RouteAsync(Func<string, bool> url, Func<Route, Task> handler, RouteOptions? options = null, CancellationToken cancellationToken = default) =>
         AddRouteAsync(UrlMatcher.From(url), handler, options, cancellationToken);
 
+    /// <summary>Removes the page's routes registered with this pattern, or only the one with this handler.</summary>
     public Task UnrouteAsync(string urlGlob, Func<Route, Task>? handler = null) => RemoveRoutesAsync(Context.ResolveGlob(urlGlob), handler);
 
+    /// <summary>Removes the page's routes registered with this pattern, or only the one with this handler.</summary>
     public Task UnrouteAsync(Regex url, Func<Route, Task>? handler = null) => RemoveRoutesAsync(url, handler);
 
+    /// <summary>Removes the page's routes registered with this pattern, or only the one with this handler.</summary>
     public Task UnrouteAsync(Func<string, bool> url, Func<Route, Task>? handler = null) => RemoveRoutesAsync(url, handler);
 
+    /// <summary>Removes every route of the page.</summary>
     public Task UnrouteAllAsync() => RemoveRoutesAsync(null, null);
 
     /// <summary>Answers requests of this page from a recorded HTTP Archive.</summary>

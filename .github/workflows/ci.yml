@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      # Browser tests report inconclusive without a browser; this makes sure there is one.
+      WEBWRIGHT_DOWNLOAD_CHROME: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      # The runner's Edge ships a sandbox helper that is not setuid root, so Edge aborts instead of starting.
+      - name: Set up the Edge sandbox helper
+        if: runner.os == 'Linux'
+        run: |
+          sudo chown root:root /opt/microsoft/msedge/msedge-sandbox
+          sudo chmod 4755 /opt/microsoft/msedge/msedge-sandbox
+      - run: dotnet build TNagy.Webwright.slnx --configuration Release
+      - run: dotnet test tests/TNagy.Webwright.Tests/TNagy.Webwright.Tests.csproj --configuration Release --no-build --logger trx --results-directory TestResults
+      - run: dotnet pack src/TNagy.Webwright.MSTest/TNagy.Webwright.MSTest.csproj --configuration Release
+        if: matrix.os == 'ubuntu-latest'
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-results-${{ matrix.os }}
+          path: TestResults

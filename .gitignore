@@ -4,3 +4,4 @@ obj/
 .idea/
 TestResults/
 *.user
+sample-output/

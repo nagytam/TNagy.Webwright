@@ -25,6 +25,9 @@ internal sealed record LocatorStep(
 
     public bool IncludeHidden { get; init; }
 
+    /// <summary>ARIA states a "role" step requires, as strings: "checked" -> "true", "level" -> "2".</summary>
+    public IReadOnlyDictionary<string, string>? States { get; init; }
+
     /// <summary>The other locator of an "and" or "or" step.</summary>
     public IReadOnlyList<LocatorStep>? Inner { get; init; }
 

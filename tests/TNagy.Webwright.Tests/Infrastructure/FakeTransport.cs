@@ -1,3 +1,4 @@
+using System.Text;
 using System.Threading.Channels;
 using TNagy.Webwright.Internal.Cdp;
 
@@ -11,17 +12,17 @@ public sealed class FakeTransport : ICdpTransport
     private readonly Channel<string> _toBrowser = Channel.CreateUnbounded<string>();
     private readonly Channel<string> _fromBrowser = Channel.CreateUnbounded<string>();
 
-    public Task SendAsync(string message, CancellationToken cancellationToken)
+    public Task SendAsync(ReadOnlyMemory<byte> message, CancellationToken cancellationToken)
     {
-        _toBrowser.Writer.TryWrite(message);
+        _toBrowser.Writer.TryWrite(Encoding.UTF8.GetString(message.Span));
         return Task.CompletedTask;
     }
 
-    public async Task<string?> ReceiveAsync(CancellationToken cancellationToken)
+    public async ValueTask<ReadOnlyMemory<byte>?> ReceiveAsync(CancellationToken cancellationToken)
     {
         try
         {
-            return await _fromBrowser.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+            return Encoding.UTF8.GetBytes(await _fromBrowser.Reader.ReadAsync(cancellationToken).ConfigureAwait(false));
         }
         catch (ChannelClosedException)
         {

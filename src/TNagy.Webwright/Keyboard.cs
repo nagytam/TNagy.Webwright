@@ -64,9 +64,10 @@ public sealed class Keyboard
         }
         finally
         {
+            // Not cancellable: a modifier left down would affect everything typed afterwards.
             for (var i = modifiers.Length - 1; i >= 0; i--)
             {
-                await UpAsync(modifiers[i], cancellationToken).ConfigureAwait(false);
+                await UpAsync(modifiers[i], CancellationToken.None).ConfigureAwait(false);
             }
         }
     }
@@ -74,15 +75,18 @@ public sealed class Keyboard
     /// <summary>Types text one character at a time, pressing keys for characters that have a key definition and inserting the rest.</summary>
     public async Task TypeAsync(string text, double delayMs = 0, CancellationToken cancellationToken = default)
     {
-        foreach (var character in text)
+        ArgumentNullException.ThrowIfNull(text);
+
+        // By code point: the two halves of a surrogate pair are not characters on their own.
+        foreach (var rune in text.EnumerateRunes())
         {
-            if (KeyDefinitions.HasDefinition(character))
+            if (rune.IsBmp && KeyDefinitions.HasDefinition((char)rune.Value))
             {
-                await PressAsync(character == '\n' ? "Enter" : character.ToString(), cancellationToken).ConfigureAwait(false);
+                await PressAsync(rune.Value == '\n' ? "Enter" : rune.ToString(), cancellationToken).ConfigureAwait(false);
             }
             else
             {
-                await InsertTextAsync(character.ToString(), cancellationToken).ConfigureAwait(false);
+                await InsertTextAsync(rune.ToString(), cancellationToken).ConfigureAwait(false);
             }
 
             if (delayMs > 0)

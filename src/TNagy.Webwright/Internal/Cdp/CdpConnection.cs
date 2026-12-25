@@ -13,10 +13,13 @@ internal readonly record struct CdpEvent(string? SessionId, string Method, JsonE
 internal sealed class CdpConnection : IAsyncDisposable
 {
     private static readonly JsonElement EmptyObject = ParseEmptyObject();
+    private static readonly EventSynchronizationContext EventContext = new();
 
     private readonly ICdpTransport _transport;
     private readonly ConcurrentDictionary<int, PendingCommand> _pending = new();
     private readonly CancellationTokenSource _lifetime = new();
+    // Handlers by session id ("" for the browser itself), so that an event costs the same however many targets there are.
+    private readonly ConcurrentDictionary<string, Action<CdpEvent>> _sessionHandlers = new();
     private readonly Task _receiveLoop;
     private int _nextId;
     private int _closed; // 0 = open, 1 = closed
@@ -34,6 +37,25 @@ internal sealed class CdpConnection : IAsyncDisposable
     public event Action? Closed;
 
     public bool IsOpen => Volatile.Read(ref _closed) == 0;
+
+    /// <summary>Calls <paramref name="handler"/> for the events of one session, null being the browser itself.</summary>
+    public void Subscribe(string? sessionId, Action<CdpEvent> handler) =>
+        _sessionHandlers.AddOrUpdate(sessionId ?? string.Empty, handler, (_, existing) => existing + handler);
+
+    public void Unsubscribe(string? sessionId, Action<CdpEvent> handler)
+    {
+        var key = sessionId ?? string.Empty;
+        while (_sessionHandlers.TryGetValue(key, out var existing))
+        {
+            var remaining = existing - handler;
+            if (remaining is null
+                    ? _sessionHandlers.TryRemove(new KeyValuePair<string, Action<CdpEvent>>(key, existing))
+                    : _sessionHandlers.TryUpdate(key, remaining, existing))
+            {
+                return;
+            }
+        }
+    }
 
     public async Task<JsonElement> SendAsync(string method, object? parameters, string? sessionId, CancellationToken cancellationToken = default)
     {
@@ -75,7 +97,7 @@ internal sealed class CdpConnection : IAsyncDisposable
         {
             envelope["sessionId"] = sessionId;
         }
-        var payload = JsonSerializer.Serialize(envelope, Internal.Json.Options);
+        var payload = JsonSerializer.SerializeToUtf8Bytes(envelope, Internal.Json.Options);
 
         try
         {
@@ -97,13 +119,12 @@ internal sealed class CdpConnection : IAsyncDisposable
         {
             while (!_lifetime.IsCancellationRequested)
             {
-                var text = await _transport.ReceiveAsync(_lifetime.Token).ConfigureAwait(false);
-                if (text is null)
+                if (await _transport.ReceiveAsync(_lifetime.Token).ConfigureAwait(false) is not { } message)
                 {
                     break;
                 }
 
-                Dispatch(text);
+                Dispatch(message.Span);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !_lifetime.IsCancellationRequested)
@@ -120,10 +141,11 @@ internal sealed class CdpConnection : IAsyncDisposable
         }
     }
 
-    internal void Dispatch(string text)
+    internal void Dispatch(ReadOnlySpan<byte> message)
     {
-        using var document = JsonDocument.Parse(text);
-        var root = document.RootElement;
+        // One self-contained copy of the message; results and event parameters are views into it.
+        var reader = new Utf8JsonReader(message);
+        var root = JsonElement.ParseValue(ref reader);
 
         if (root.TryGetProperty("id", out var idElement))
         {
@@ -134,13 +156,12 @@ internal sealed class CdpConnection : IAsyncDisposable
 
             if (root.TryGetProperty("error", out var error))
             {
-                var message = error.TryGetProperty("message", out var m) ? m.GetString() : null;
-                pending.Completion.TrySetException(new CdpException(pending.Method, message ?? "unknown error"));
+                var text = error.TryGetProperty("message", out var m) ? m.GetString() : null;
+                pending.Completion.TrySetException(new CdpException(pending.Method, text ?? "unknown error"));
             }
             else
             {
-                var result = root.TryGetProperty("result", out var r) ? r.Clone() : EmptyObject;
-                pending.Completion.TrySetResult(result);
+                pending.Completion.TrySetResult(root.TryGetProperty("result", out var r) ? r : EmptyObject);
             }
 
             return;
@@ -150,22 +171,44 @@ internal sealed class CdpConnection : IAsyncDisposable
         {
             var method = methodElement.GetString() ?? string.Empty;
             var sessionId = root.TryGetProperty("sessionId", out var s) ? s.GetString() : null;
-            var parameters = root.TryGetProperty("params", out var p) ? p.Clone() : EmptyObject;
-            var evt = new CdpEvent(sessionId, method, parameters);
-            RunWithoutInlining(() =>
+            var parameters = root.TryGetProperty("params", out var p) ? p : EmptyObject;
+            Raise(new CdpEvent(sessionId, method, parameters));
+        }
+    }
+
+    private void Raise(CdpEvent evt)
+    {
+        // Code that awaits something a handler completes must not resume on this thread: if it did, and then blocked
+        // (as test runners may), no further replies would be read. The runtime does not resume awaiting code inline on
+        // a thread that has a synchronization context of its own.
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(EventContext);
+        try
+        {
+            Invoke(EventReceived, evt);
+            if (_sessionHandlers.TryGetValue(evt.SessionId ?? string.Empty, out var handlers))
             {
-                foreach (var handler in EventReceived?.GetInvocationList() ?? Array.Empty<Delegate>())
-                {
-                    try
-                    {
-                        ((Action<CdpEvent>)handler)(evt);
-                    }
-                    catch (Exception)
-                    {
-                        // A faulty subscriber must neither stop the receive loop nor starve the other subscribers.
-                    }
-                }
-            });
+                Invoke(handlers, evt);
+            }
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    private static void Invoke(Action<CdpEvent>? handlers, CdpEvent evt)
+    {
+        foreach (var handler in Delegate.EnumerateInvocationList(handlers))
+        {
+            try
+            {
+                handler(evt);
+            }
+            catch (Exception)
+            {
+                // A faulty subscriber must neither stop the receive loop nor starve the other subscribers.
+            }
         }
     }
 
@@ -184,28 +227,16 @@ internal sealed class CdpConnection : IAsyncDisposable
             }
         }
 
+        _sessionHandlers.Clear();
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(EventContext);
         try
         {
-            RunWithoutInlining(() => Closed?.Invoke());
+            Closed?.Invoke();
         }
         catch (Exception)
         {
             // Ignore subscriber failures during shutdown.
-        }
-    }
-
-    /// <summary>
-    /// Raises events so that code awaiting something an event handler completes does not resume on this thread.
-    /// If it did, and then blocked (as test runners may), no further replies would be read. The runtime does not
-    /// resume awaiting code inline on a thread that has a synchronization context of its own.
-    /// </summary>
-    private static void RunWithoutInlining(Action raise)
-    {
-        var previous = SynchronizationContext.Current;
-        SynchronizationContext.SetSynchronizationContext(new EventSynchronizationContext());
-        try
-        {
-            raise();
         }
         finally
         {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using TNagy.Webwright.Internal;
 
 namespace TNagy.Webwright;
 
@@ -84,43 +85,25 @@ public sealed partial class HeapProfiler
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentOutOfRangeException.ThrowIfLessThan(topClasses, 1);
 
-        using var document = JsonDocument.Parse(File.ReadAllBytes(path));
-        var root = document.RootElement;
-        var meta = root.GetProperty("snapshot").GetProperty("meta");
-        var fields = meta.GetProperty("node_fields").EnumerateArray().Select(f => f.GetString()).ToArray();
-        var typeNames = meta.GetProperty("node_types")[0].EnumerateArray().Select(t => t.GetString() ?? string.Empty).ToArray();
-        var strings = root.GetProperty("strings").EnumerateArray().Select(s => s.GetString() ?? string.Empty).ToArray();
-        var nodes = root.GetProperty("nodes");
-
-        var typeIndex = Array.IndexOf(fields, "type");
-        var nameIndex = Array.IndexOf(fields, "name");
-        var sizeIndex = Array.IndexOf(fields, "self_size");
-        var stride = fields.Length;
-
-        var values = nodes.EnumerateArray().ToArray();
-        var nodeCount = values.Length / stride;
-        var totals = new Dictionary<(string Name, string Type), (int Count, long Size)>();
+        var snapshot = HeapSnapshot.Read(path);
+        var totals = new Dictionary<(int Name, int Type), (int Count, long Size)>();
         long totalSize = 0;
-
-        for (var n = 0; n < nodeCount; n++)
+        foreach (var node in snapshot.Nodes)
         {
-            var offset = n * stride;
-            var type = typeNames[values[offset + typeIndex].GetInt32()];
-            var name = strings[values[offset + nameIndex].GetInt32()];
-            var size = values[offset + sizeIndex].GetInt64();
-            totalSize += size;
-
-            totals.TryGetValue((name, type), out var entry);
-            totals[(name, type)] = (entry.Count + 1, entry.Size + size);
+            totalSize += node.Size;
+            totals.TryGetValue((node.Name, node.Type), out var entry);
+            totals[(node.Name, node.Type)] = (entry.Count + 1, entry.Size + node.Size);
         }
 
+        // The same name can be in the string table twice, so group by the text.
         var top = totals
-            .OrderByDescending(t => t.Value.Size)
+            .GroupBy(t => (Name: snapshot.Strings[t.Key.Name], Type: snapshot.TypeNames[t.Key.Type]))
+            .Select(g => new HeapClassSummary(g.Key.Name, g.Key.Type, g.Sum(t => t.Value.Count), g.Sum(t => t.Value.Size)))
+            .OrderByDescending(c => c.SelfSize)
             .Take(topClasses)
-            .Select(t => new HeapClassSummary(t.Key.Name, t.Key.Type, t.Value.Count, t.Value.Size))
             .ToArray();
 
-        return new HeapSnapshotSummary(nodeCount, totalSize, top);
+        return new HeapSnapshotSummary(snapshot.Nodes.Count, totalSize, top);
     }
 
     /// <summary>Starts recording allocations, sampling roughly one allocation every <paramref name="samplingIntervalBytes"/> bytes.</summary>

@@ -29,6 +29,13 @@ const revive = (v) => Array.isArray(v) ? v.map(revive)
     public static string AsExpression(string expression) =>
         Regex.IsMatch(expression, @"^\s*(async\s+)?function\s*\*?\s*\(") ? $"({expression.TrimEnd().TrimEnd(';')}\n)" : expression;
 
+    /// <summary>
+    /// The truthiness of an expression, for waiting on it. As with evaluation, a function is called; a promise is
+    /// awaited.
+    /// </summary>
+    public static string AsPredicate(string expression) =>
+        $"(async () => {{ const v = (\n{expression.TrimEnd().TrimEnd(';')}\n); return !!(await (typeof v === 'function' ? v() : v)); }})()";
+
     public static bool IsFunction(JsonElement remote) =>
         remote.TryGetProperty("type", out var type) && type.GetString() == "function";
 

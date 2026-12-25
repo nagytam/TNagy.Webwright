@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\TNagy.Webwright\TNagy.Webwright.csproj" />
+    <ProjectReference Include="..\..\samples\TNagy.Webwright.Samples\TNagy.Webwright.Samples.csproj" />
     <ProjectReference Include="..\..\src\TNagy.Webwright.MSTest\TNagy.Webwright.MSTest.csproj" />
   </ItemGroup>
 

@@ -101,7 +101,7 @@ public sealed partial class AccessibilityInspector
 
         visiting.Remove(id);
         return new AccessibilityNode(
-            Value(raw, "role"),
+            Value(raw, "role") ?? string.Empty,
             Value(raw, "name") ?? string.Empty,
             Value(raw, "value"),
             raw.TryGetProperty("ignored", out var ignored) && ignored.GetBoolean(),
@@ -119,7 +119,7 @@ public sealed partial class AccessibilityInspector
     }
 
     /// <summary>Accessible role and name of one element, read through DOM.describeNode and Accessibility.getPartialAXTree.</summary>
-    internal static async Task<(string? Role, string? Name)> DescribeElementAsync(CdpSession session, string objectId, CancellationToken cancellationToken)
+    internal static async Task<(string? Role, string? Name, string? Description)> DescribeElementAsync(CdpSession session, string objectId, CancellationToken cancellationToken)
     {
         await session.SendAsync("DOM.enable", null, cancellationToken).ConfigureAwait(false);
         var described = await session.SendAsync("DOM.describeNode", new { objectId }, cancellationToken).ConfigureAwait(false);
@@ -131,10 +131,10 @@ public sealed partial class AccessibilityInspector
         var nodes = partial.GetProperty("nodes");
         if (nodes.GetArrayLength() == 0)
         {
-            return (null, null);
+            return (null, null, null);
         }
 
         var node = nodes[0];
-        return (Value(node, "role"), Value(node, "name"));
+        return (Value(node, "role"), Value(node, "name"), Value(node, "description"));
     }
 }

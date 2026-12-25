@@ -46,8 +46,17 @@ internal static class PageScript
     return out;
   };
 
+  // What one locator resolution has already computed. The DOM cannot change while it runs; null between runs.
+  let cache = null;
+  const memo = (map, key, compute) => {
+    let value = map.get(key);
+    if (value === undefined) map.set(key, value = compute(key));
+    return value;
+  };
+
   // The visible-to-the-user text of an element: includes shadow trees, ignores script and style.
-  const rawText = (node) => {
+  const rawText = (node) => (cache && node.nodeType === Node.ELEMENT_NODE ? memo(cache.text, node, readText) : readText(node));
+  const readText = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return node.data;
     if (node.nodeType === Node.ELEMENT_NODE) {
       if (SKIPPED.has(node.tagName)) return '';
@@ -166,20 +175,29 @@ internal static class PageScript
 
   // ----- Hidden from assistive technology -----
 
+  // Whether the node takes itself and everything in it out of the accessibility tree.
+  const removesSubtree = (n, style) => {
+    if ((n.getAttribute('aria-hidden') || '').toLowerCase() === 'true' || style.display === 'none') return true;
+    const parent = n.parentElement;
+    if (!parent) return false;
+    if (parent.shadowRoot && !n.assignedSlot) return true;
+    return parent.tagName === 'DETAILS' && !parent.open && n !== parent.querySelector(':scope > summary');
+  };
+
+  const hidesContent = (n) => {
+    const style = getComputedStyle(n);
+    if (style.contentVisibility === 'hidden' || removesSubtree(n, style)) return true;
+    const parent = flatParentOf(n);
+    return !!parent && isHiddenAncestor(parent);
+  };
+  const isHiddenAncestor = (n) => (cache ? memo(cache.hidden, n, hidesContent) : hidesContent(n));
+
   const isHiddenForAria = (el) => {
     if (SKIPPED.has(el.tagName)) return true;
-    const visibility = getComputedStyle(el).visibility;
-    if (visibility === 'hidden' || visibility === 'collapse') return true;
-    for (let n = el; n; n = flatParentOf(n)) {
-      if ((n.getAttribute('aria-hidden') || '').toLowerCase() === 'true') return true;
-      const style = getComputedStyle(n);
-      if (style.display === 'none') return true;
-      if (n !== el && style.contentVisibility === 'hidden') return true;
-      const parent = n.parentElement;
-      if (parent && parent.shadowRoot && !n.assignedSlot) return true;
-      if (parent && parent.tagName === 'DETAILS' && !parent.open && n !== parent.querySelector(':scope > summary')) return true;
-    }
-    return false;
+    const style = getComputedStyle(el);
+    if (style.visibility === 'hidden' || style.visibility === 'collapse' || removesSubtree(el, style)) return true;
+    const parent = flatParentOf(el);
+    return !!parent && isHiddenAncestor(parent);
   };
 
   // ----- Accessible names (accname 1.2) -----
@@ -305,6 +323,60 @@ internal static class PageScript
     root: true, labelledBy: false, includeHidden: isHiddenForAria(el), skip: null, visited: new Set(),
   }));
 
+  // ----- ARIA states, as strings ("true", "false", "2", ...) or null when the element has no such state -----
+
+  const stateValue = (el, key) => {
+    const attr = (name) => (el.getAttribute(name) || '').trim().toLowerCase() || null;
+    switch (key) {
+      case 'checked':
+        if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) return String(el.checked);
+        return attr('aria-checked');
+      case 'disabled':
+        return String(!isEnabled(el));
+      case 'expanded':
+        if (el.tagName === 'DETAILS') return String(el.open);
+        return attr('aria-expanded');
+      case 'pressed':
+        return attr('aria-pressed');
+      case 'selected':
+        if (el.tagName === 'OPTION') return String(el.selected);
+        return attr('aria-selected');
+      case 'level': {
+        const heading = /^H([1-6])$/.exec(el.tagName);
+        return attr('aria-level') || (heading ? heading[1] : null);
+      }
+      default:
+        return null;
+    }
+  };
+
+  // ----- Accessibility tree, for aria snapshots -----
+
+  const ARIA_GENERIC = new Set(['generic', 'none', 'presentation']);
+  const ARIA_STATES = ['checked', 'disabled', 'expanded', 'pressed', 'selected', 'level'];
+  // The nodes an element contributes: its own role with its children, or just its children when it has no role.
+  const ariaNodes = (el) => {
+    if (isHiddenForAria(el)) return [];
+    const children = [];
+    for (const child of el.children) children.push(...ariaNodes(child));
+    const role = roleOf(el);
+    if (!role || ARIA_GENERIC.has(role)) return children;
+    const attrs = {};
+    for (const key of ARIA_STATES) {
+      const value = stateValue(el, key);
+      if (value !== null && value !== 'false') attrs[key] = value;
+    }
+    return [{ role, name: accName(el), attrs, children }];
+  };
+
+  // The text of the element that aria-errormessage points to, while the element is marked invalid.
+  const errorMessage = (el) => {
+    const id = el.getAttribute('aria-errormessage');
+    const scope = el.getRootNode();
+    const target = id && scope.getElementById ? scope.getElementById(id) : null;
+    return target && el.getAttribute('aria-invalid') === 'true' ? normalize(rawText(target)) : '';
+  };
+
   // ----- CSS that pierces shadow roots -----
 
   // Splits a selector list into complex selectors: arrays of { combinator, compound }.
@@ -362,10 +434,16 @@ internal static class PageScript
     return false;
   };
 
+  const hasShadowTree = (root) => {
+    if (root.shadowRoot) return true;
+    for (const el of root.querySelectorAll('*')) if (el.shadowRoot) return true;
+    return false;
+  };
+
   const queryCss = (root, selector) => {
-    root.querySelector(selector); // Throws on an invalid selector.
+    const light = root.querySelectorAll(selector); // Throws on an invalid selector.
+    if (!hasShadowTree(root)) return Array.from(light);
     const all = descendants(root);
-    if (!root.shadowRoot && !all.some((el) => el.shadowRoot)) return Array.from(root.querySelectorAll(selector));
     const list = parseCss(selector);
     return all.filter((el) => list.some((parts) => matchesComplex(el, parts, parts.length - 1, root)));
   };
@@ -441,8 +519,10 @@ internal static class PageScript
       }
       case 'role': {
         const match = matcher(step.name, step.pattern, step.exact);
+        const states = step.states ? Object.entries(step.states) : null;
         return collect(current, (root) => descendants(root).filter((el) =>
-          roleOf(el) === step.role && (step.includeHidden || !isHiddenForAria(el)) && (!match || match(accName(el)))));
+          roleOf(el) === step.role && (step.includeHidden || !isHiddenForAria(el)) && (!match || match(accName(el))) &&
+          (!states || states.every(([key, value]) => stateValue(el, key) === value))));
       }
       case 'label': {
         const match = matcher(step.value, step.pattern, step.exact);
@@ -483,7 +563,15 @@ internal static class PageScript
     }
   };
 
-  const resolve = (spec, roots = [document]) => spec.reduce(applyStep, roots);
+  const resolve = (spec, roots = [document]) => {
+    const outer = cache;
+    cache = outer || { text: new Map(), hidden: new Map() };
+    try {
+      return spec.reduce(applyStep, roots);
+    } finally {
+      cache = outer;
+    }
+  };
 
   // ----- Element state -----
 
@@ -532,12 +620,17 @@ internal static class PageScript
     requestAnimationFrame(() => { clearTimeout(timer); done(); });
   });
 
+  // A finite animation that is still running means the element is moving, even when its box did not change between
+  // two frames (a slow frame can show the same position twice at the start of a slide). Endless animations are ignored.
+  const animating = (el) => typeof el.getAnimations === "function" && el.getAnimations({ subtree: true }).some((a) =>
+    (a.playState === "running" || a.playState === "pending") && a.effect.getComputedTiming().endTime !== Infinity);
+
   const isStable = async (el) => {
     const read = () => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); };
     await nextFrame();
     const before = read();
     await nextFrame();
-    return el.isConnected && before === read();
+    return el.isConnected && before === read() && !animating(el);
   };
 
   // The deepest element at a viewport point, looking into shadow roots.
@@ -714,6 +807,10 @@ internal static class PageScript
     },
 
     text: textOf,
+
+    ariaSnapshot: (el) => ariaNodes(el),
+
+    errorMessage,
 
     inspect(el) {
       return {

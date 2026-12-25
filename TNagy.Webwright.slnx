@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/TNagy.Webwright.Samples/TNagy.Webwright.Samples.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/TNagy.Webwright/TNagy.Webwright.csproj" />
     <Project Path="src/TNagy.Webwright.MSTest/TNagy.Webwright.MSTest.csproj" />

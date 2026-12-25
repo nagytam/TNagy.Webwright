@@ -1,4 +1,4 @@
-using System.Text.Json;
+using TNagy.Webwright.Internal;
 
 namespace TNagy.Webwright;
 
@@ -115,40 +115,33 @@ public sealed partial class HeapProfiler
 
     private static (Dictionary<long, HeapObject> Objects, long TotalSize) ReadObjects(string path)
     {
-        ArgumentException.ThrowIfNullOrEmpty(path);
-        using var document = JsonDocument.Parse(File.ReadAllBytes(path));
-        var root = document.RootElement;
-        var meta = root.GetProperty("snapshot").GetProperty("meta");
-        var fields = meta.GetProperty("node_fields").EnumerateArray().Select(f => f.GetString()).ToArray();
-        var typeNames = meta.GetProperty("node_types")[0].EnumerateArray().Select(t => t.GetString() ?? string.Empty).ToArray();
-        var strings = root.GetProperty("strings").EnumerateArray().Select(s => s.GetString() ?? string.Empty).ToArray();
-        var values = root.GetProperty("nodes").EnumerateArray().ToArray();
-
-        var typeIndex = Array.IndexOf(fields, "type");
-        var nameIndex = Array.IndexOf(fields, "name");
-        var idIndex = Array.IndexOf(fields, "id");
-        var sizeIndex = Array.IndexOf(fields, "self_size");
-        var detachedIndex = Array.IndexOf(fields, "detachedness");
-
+        var snapshot = HeapSnapshot.Read(path);
+        var detachedNames = new Dictionary<int, string>();
         var objects = new Dictionary<long, HeapObject>();
         long total = 0;
-        for (var offset = 0; offset + fields.Length <= values.Length; offset += fields.Length)
+        foreach (var node in snapshot.Nodes)
         {
-            var size = values[offset + sizeIndex].GetInt64();
-            total += size;
-            var type = typeNames[values[offset + typeIndex].GetInt32()];
-            if (type is "object" or "closure" or "native")
+            total += node.Size;
+            var type = snapshot.TypeNames[node.Type];
+            if (type is not ("object" or "closure" or "native"))
             {
-                var name = strings[values[offset + nameIndex].GetInt32()];
+                continue;
+            }
 
-                // 2 means a DOM node that is no longer attached to a document.
-                if (detachedIndex >= 0 && values[offset + detachedIndex].GetInt32() == 2 && !name.StartsWith("Detached ", StringComparison.Ordinal))
+            var name = snapshot.Strings[node.Name];
+
+            // 2 means a DOM node that is no longer attached to a document.
+            if (node.Detachedness == 2 && !name.StartsWith("Detached ", StringComparison.Ordinal))
+            {
+                if (!detachedNames.TryGetValue(node.Name, out var detached))
                 {
-                    name = "Detached " + name;
+                    detachedNames[node.Name] = detached = "Detached " + name;
                 }
 
-                objects[values[offset + idIndex].GetInt64()] = new HeapObject(name, type, size);
+                name = detached;
             }
+
+            objects[node.Id] = new HeapObject(name, type, node.Size);
         }
 
         return (objects, total);

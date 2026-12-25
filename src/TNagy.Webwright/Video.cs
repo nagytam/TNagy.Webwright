@@ -15,18 +15,26 @@ public sealed class Video
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly TaskCompletionSource _finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly AviWriter _writer;
+    private readonly TaskCompletionSource _firstFrame = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Exception? _failure;
     private int _closing;
+    private readonly (int Width, int Height) _minimumFrame;
 
-    internal Video(string directory)
+    // expected: the size the frames should have. The browser can send a few much smaller frames before the page is
+    // laid out, and the file takes its size from the first frame, so those are skipped.
+    internal Video(string directory, (int Width, int Height)? expected = null)
     {
         Directory.CreateDirectory(directory);
         Path = System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, Guid.NewGuid().ToString("N") + ".avi"));
         _writer = new AviWriter(Path, FramesPerSecond);
+        _minimumFrame = expected is { } size ? (size.Width / 2, size.Height / 2) : (0, 0);
     }
 
     /// <summary>Where the recording is written.</summary>
     public string Path { get; }
+
+    // The browser sends frames as it draws, so a page closed at once may have none.
+    internal Task FirstFrame => _firstFrame.Task;
 
     /// <summary>Waits for the page to close, then copies the recording.</summary>
     public async Task SaveAsAsync(string path, CancellationToken cancellationToken = default)
@@ -45,10 +53,20 @@ public sealed class Video
 
     internal void AddFrame(byte[] jpeg)
     {
+        if (_minimumFrame.Width > 0)
+        {
+            var (width, height) = AviWriter.JpegSize(jpeg);
+            if (width > 0 && height > 0 && width < _minimumFrame.Width && height < _minimumFrame.Height)
+            {
+                return;
+            }
+        }
+
         var time = _clock.Elapsed;
         if (Volatile.Read(ref _closing) == 0)
         {
             _queue.Post(() => Write(() => _writer.Add(jpeg, time)));
+            _firstFrame.TrySetResult();
         }
     }
 

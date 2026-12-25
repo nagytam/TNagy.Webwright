@@ -25,6 +25,7 @@ public sealed partial class Page
     /// <summary>Raised when the page starts a dedicated web worker. Handlers run before the worker's script.</summary>
     public event Action<Worker>? WorkerCreated;
 
+    /// <summary>The top frame, holding the page's document.</summary>
     public Frame MainFrame
     {
         get
@@ -74,8 +75,10 @@ public sealed partial class Page
     /// <summary>The first frame with exactly this URL, or null.</summary>
     public Frame? FrameByUrl(string url) => Frames.FirstOrDefault(f => f.Url == url);
 
+    /// <summary>The first frame whose URL matches, or null.</summary>
     public Frame? FrameByUrl(Regex url) => Frames.FirstOrDefault(f => url.IsMatch(f.Url));
 
+    /// <summary>The first frame whose URL matches, or null.</summary>
     public Frame? FrameByUrl(Func<string, bool> predicate) => Frames.FirstOrDefault(f => predicate(f.Url));
 
     /// <summary>Enters an iframe: <c>page.FrameLocator("#payment").GetByLabel("Card")</c>.</summary>
@@ -451,7 +454,7 @@ public sealed partial class Page
         else if (method == "Runtime.consoleAPICalled" && ConsoleMessageReceived is { } handler)
         {
             var message = ParseConsoleMessage(parameters);
-            _ = Task.Run(() => handler(message));
+            _events.Post(() => handler(message));
         }
     }
 
@@ -521,7 +524,7 @@ public sealed partial class Page
     {
         if (handler is not null)
         {
-            _ = Task.Run(() => handler(value));
+            _events.Post(() => handler(value));
         }
     }
 

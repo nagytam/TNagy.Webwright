@@ -173,6 +173,7 @@ public sealed class FileTransferTests : BrowserTestBase
             var download = await page.RunAndWaitForDownloadAsync(() => page.GetByText("get").ClickAsync());
             await download.SaveAsAsync(saved);
             Assert.AreEqual("other browser", await File.ReadAllTextAsync(saved));
+            await video.FirstFrame.WaitAsync(TimeSpan.FromSeconds(10));
         }
 
         await video.SaveAsAsync(Path.Combine(_directory, "persistent.avi"));
