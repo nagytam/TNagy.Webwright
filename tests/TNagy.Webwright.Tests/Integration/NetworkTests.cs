@@ -143,7 +143,7 @@ public sealed class NetworkEventTests : BrowserTestBase
         Route("/page", "<p></p>");
         await Page.GotoAsync(Url("/page"));
         var failed = new TaskCompletionSource<Request>();
-        Context.RequestFailed += r => failed.TrySetResult(r);
+        Context.RequestFailed += (_, r) => failed.TrySetResult(r);
 
         // Nothing listens on port 1.
         await Page.EvaluateAsync<bool>("fetch('http://localhost:1/x').then(() => true, () => false)");
@@ -166,7 +166,7 @@ public sealed class NetworkEventTests : BrowserTestBase
         Route("/from-popup", "popup");
         Route("/page", $"<iframe src='{Server.CrossSiteUrl(Path("/frame"))}'></iframe><script>new Worker('{Path("/worker.js")}'); window.open('{Path("/popup")}')</script>");
         var finished = new ConcurrentDictionary<string, Request>();
-        Context.RequestFinished += r => finished[r.Url[r.Url.LastIndexOf('/')..]] = r;
+        Context.RequestFinished += (_, r) => finished[r.Url[r.Url.LastIndexOf('/')..]] = r;
 
         await Page.GotoAsync(Url("/page"));
         var expected = new[] { "/frame", "/from-frame", "/frame-worker.js", "/from-frame-worker", "/worker.js", "/from-worker", "/popup", "/from-popup" };
@@ -197,8 +197,8 @@ public sealed class NetworkEventTests : BrowserTestBase
         var closed = new TaskCompletionSource();
         Page.WebSocket += (_, socket) =>
         {
-            socket.FrameReceived += f => received.Enqueue(f.Text);
-            socket.Closed += _ => closed.TrySetResult();
+            socket.FrameReceived += (_, f) => received.Enqueue(f.Text);
+            socket.Close += (_, _) => closed.TrySetResult();
         };
 
         var webSocket = await Page.RunAndWaitForWebSocketAsync(() => Page.EvaluateAsync<object>($$"""
@@ -326,7 +326,7 @@ public sealed class RoutingTests : BrowserTestBase
         Assert.AreEqual("failed", await FetchAsync(Url("/blocked")));
         var request = await failed;
         await request.ResponseAsync();
-        await Task.Delay(100);
+        await Eventually.UntilAsync(() => request.Failure is not null, "the blocked request to fail");
         StringAssert.StartsWith(request.Failure, "net::ERR_BLOCKED_BY_CLIENT");
         await Assert.ThrowsExactlyAsync<NavigationException>(() => Page.GotoAsync(Url("/blocked")));
         Assert.AreEqual(0, Hits("/blocked"));

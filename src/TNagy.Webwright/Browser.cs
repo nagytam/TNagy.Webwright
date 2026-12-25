@@ -33,6 +33,15 @@ public sealed partial class Browser : IBrowser
     /// <summary>The proxy the browser was launched with.</summary>
     internal ProxySettings? Proxy { get; init; }
 
+    /// <summary>The delay after each locator action, in milliseconds; zero for none.</summary>
+    internal double SlowMo { get; init; }
+
+    /// <summary>The locator settings of the <see cref="Playwright"/> instance that launched this browser.</summary>
+    internal Selectors Selectors { get; init; } = new();
+
+    internal Task SlowMoAsync(CancellationToken cancellationToken) =>
+        SlowMo > 0 ? Task.Delay(TimeSpan.FromMilliseconds(SlowMo), cancellationToken) : Task.CompletedTask;
+
     /// <summary>Launched on a user data directory that is kept.</summary>
     internal bool IsPersistent => _process is not null && !_ownsUserDataDir;
 
@@ -42,7 +51,7 @@ public sealed partial class Browser : IBrowser
     internal string UserAgent { get; private set; } = string.Empty;
 
     /// <summary>Raised once when the browser closes or the connection is lost.</summary>
-    public event Action? Disconnected;
+    public event EventHandler<Browser>? Disconnected;
 
     internal CdpConnection Connection { get; }
 
@@ -287,7 +296,7 @@ public sealed partial class Browser : IBrowser
     {
         if (Interlocked.Exchange(ref _disconnectedRaised, 1) == 0)
         {
-            Disconnected?.Invoke();
+            Disconnected?.Invoke(this, this);
         }
     }
 

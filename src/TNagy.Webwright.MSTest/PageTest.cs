@@ -27,4 +27,8 @@ public abstract class PageTest : ContextTest
     public static LocatorAssertions Expect(Locator locator) => Assertions.Expect(locator);
 
     public static PageAssertions Expect(Page page) => Assertions.Expect(page);
+
+    public static LocatorAssertions Expect(ILocator locator) => Assertions.Expect(locator);
+
+    public static PageAssertions Expect(IPage page) => Assertions.Expect(page);
 }

@@ -14,10 +14,10 @@ public sealed partial class BrowserContext
     private readonly Dictionary<string, NetworkManager> _serviceWorkerNetworks = new();
 
     /// <summary>Raised for every new page of the context, popups included.</summary>
-    public event Action<Page>? Page;
+    public event EventHandler<Page>? Page;
 
     /// <summary>Raised when a service worker of the context starts. Handlers run before the worker's script.</summary>
-    public event Action<Worker>? ServiceWorkerCreated;
+    public event EventHandler<Worker>? ServiceWorker;
 
     /// <summary>The service workers that are running.</summary>
     public IReadOnlyList<Worker> ServiceWorkers
@@ -42,10 +42,11 @@ public sealed partial class BrowserContext
     /// <summary>Returns a running service worker, waiting for one to start if there is none.</summary>
     public async Task<Worker> WaitForServiceWorkerAsync(double? timeout = null, CancellationToken cancellationToken = default)
     {
+        var (subscribe, unsubscribe) = EventWaiter.Adapt<Worker>(h => ServiceWorker += h, h => ServiceWorker -= h);
         return await EventWaiter.WaitAsync<Worker>(
             handler =>
             {
-                ServiceWorkerCreated += handler;
+                subscribe(handler);
 
                 // One that is already running needs no event.
                 if (ServiceWorkers is [var running, ..])
@@ -53,7 +54,7 @@ public sealed partial class BrowserContext
                     handler(running);
                 }
             },
-            handler => ServiceWorkerCreated -= handler,
+            unsubscribe,
             null,
             timeout ?? DefaultTimeout,
             "waiting for a service worker",
@@ -61,7 +62,7 @@ public sealed partial class BrowserContext
     }
 
     private Task<Page> PageWaiter(Func<Task>? action, double? timeout, CancellationToken cancellationToken) =>
-        EventWaiter.WaitAsync<Page>(
+        EventWaiter.WaitEventAsync<Page>(
             h => Page += h, h => Page -= h, action, timeout ?? DefaultTimeout, "waiting for a page", cancellationToken);
 
     private TaskCompletionSource<Page> PageFor(string targetId)
@@ -102,6 +103,7 @@ public sealed partial class BrowserContext
 
         page.Close += (_, _) =>
         {
+            RaisePageClose(page);
             lock (_pages)
             {
                 _pages.Remove(page);
@@ -167,7 +169,7 @@ public sealed partial class BrowserContext
             await ApplyContextSocketRoutesAsync(page).ConfigureAwait(false);
             ready.TrySetResult(page);
             opener?.RaisePopup(page);
-            EventWaiter.Raise(Page, page);
+            EventWaiter.RaiseEvent(Page, this, page);
         });
     }
 
@@ -190,7 +192,7 @@ public sealed partial class BrowserContext
             try
             {
                 var enable = session.SendAsync("Runtime.enable");
-                EventWaiter.Raise(ServiceWorkerCreated, worker);
+                EventWaiter.RaiseEvent(ServiceWorker, this, worker);
                 var resume = session.SendAsync("Runtime.runIfWaitingForDebugger");
                 await Task.WhenAll([enable, observing, resume, .. emulation]).ConfigureAwait(false);
             }

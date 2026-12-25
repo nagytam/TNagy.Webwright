@@ -1,0 +1,111 @@
+using TNagy.Webwright.Internal;
+
+namespace TNagy.Webwright;
+
+// Waits, navigation waits and shortcuts for the selector-based actions and queries that Playwright offers on the page.
+public sealed partial class Page
+{
+    /// <summary>
+    /// Waits the given number of milliseconds. Prefer waiting for a condition (<see cref="WaitForSelectorAsync(string, WaitForOptions?, CancellationToken)"/>,
+    /// <see cref="WaitForFunctionAsync(string, WaitForFunctionOptions?, CancellationToken)"/>); a fixed delay is for timing-sensitive checks.
+    /// </summary>
+    public Task WaitForTimeoutAsync(double timeout, CancellationToken cancellationToken = default) =>
+        Task.Delay(TimeSpan.FromMilliseconds(timeout), cancellationToken);
+
+    /// <summary>
+    /// Pauses so that a headed run can be inspected: waits until Enter is pressed in the console. Returns at once when the
+    /// console input is redirected, for example in a CI job.
+    /// </summary>
+    public async Task PauseAsync(CancellationToken cancellationToken = default)
+    {
+        if (System.Console.IsInputRedirected)
+        {
+            return;
+        }
+
+        System.Console.WriteLine("Paused. Press Enter to continue.");
+        await Task.Run(() => System.Console.ReadLine(), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Brings the page's tab to the front of its window.</summary>
+    public async Task BringToFrontAsync(CancellationToken cancellationToken = default) =>
+        await Session.SendAsync("Page.bringToFront", null, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// Waits for the main frame to navigate and then for the <paramref name="waitUntil"/> load state. Navigations in
+    /// frames are not counted. Unlike Playwright, this does not return the response.
+    /// </summary>
+    public Task WaitForNavigationAsync(WaitUntilState waitUntil = WaitUntilState.Load, double? timeout = null, CancellationToken cancellationToken = default) =>
+        NavigationWaiter(null, waitUntil, timeout, cancellationToken);
+
+    /// <summary>Runs <paramref name="action"/> and waits for the main frame to navigate because of it, see <see cref="WaitForNavigationAsync"/>.</summary>
+    public Task RunAndWaitForNavigationAsync(Func<Task> action, WaitUntilState waitUntil = WaitUntilState.Load, double? timeout = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return NavigationWaiter(action, waitUntil, timeout, cancellationToken);
+    }
+
+    private async Task NavigationWaiter(Func<Task>? action, WaitUntilState waitUntil, double? timeout, CancellationToken cancellationToken)
+    {
+        var (subscribe, unsubscribe) = EventWaiter.Adapt<Frame>(h => FrameNavigated += h, h => FrameNavigated -= h);
+        await BrowserContext.Matching(
+            subscribe,
+            unsubscribe,
+            frame => frame.IsMainFrame,
+            action,
+            timeout ?? DefaultTimeout,
+            "waiting for navigation",
+            cancellationToken).ConfigureAwait(false);
+        await WaitForLoadStateAsync(waitUntil, timeout, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Shortcuts that delegate to a locator built from the selector, mirroring Playwright's page.<action>(selector) family.
+
+    /// <summary>Short for <c>Locator(selector).DblClickAsync</c>.</summary>
+    public Task DblClickAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).DblClickAsync(options, cancellationToken);
+
+    /// <summary>Short for <c>Locator(selector).TapAsync</c>.</summary>
+    public Task TapAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).TapAsync(options, cancellationToken);
+
+    /// <summary>Short for <c>Locator(selector).FocusAsync</c>.</summary>
+    public Task FocusAsync(string selector, double? timeout = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).FocusAsync(timeout, cancellationToken);
+
+    /// <summary>Short for <c>Locator(selector).SetCheckedAsync</c>.</summary>
+    public Task SetCheckedAsync(string selector, bool checkedState, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).SetCheckedAsync(checkedState, options, cancellationToken);
+
+    /// <summary>Short for <c>Locator(selector).GetAttributeAsync</c>.</summary>
+    public Task<string?> GetAttributeAsync(string selector, string name, double? timeout = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).GetAttributeAsync(name, timeout, cancellationToken);
+
+    /// <summary>Short for <c>Locator(selector).InnerHTMLAsync</c>.</summary>
+    public Task<string?> InnerHTMLAsync(string selector, double? timeout = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).InnerHTMLAsync(timeout, cancellationToken);
+
+    /// <summary>Short for <c>Locator(selector).InputValueAsync</c>.</summary>
+    public Task<string?> InputValueAsync(string selector, double? timeout = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).InputValueAsync(timeout, cancellationToken);
+
+    /// <summary>Short for <c>Locator(selector).IsCheckedAsync</c>.</summary>
+    public Task<bool> IsCheckedAsync(string selector, double? timeout = null, CancellationToken cancellationToken = default) =>
+        Locator(selector).IsCheckedAsync(timeout, cancellationToken);
+
+    /// <summary>Short for <c>Locator(selector).IsEnabledAsync</c>.</summary>
+    public Task<bool> IsEnabledAsync(string selector, CancellationToken cancellationToken = default) =>
+        Locator(selector).IsEnabledAsync(cancellationToken);
+
+    /// <summary>Short for <c>Locator(selector).IsDisabledAsync</c>.</summary>
+    public Task<bool> IsDisabledAsync(string selector, CancellationToken cancellationToken = default) =>
+        Locator(selector).IsDisabledAsync(cancellationToken);
+
+    /// <summary>Short for <c>Locator(selector).IsEditableAsync</c>.</summary>
+    public Task<bool> IsEditableAsync(string selector, CancellationToken cancellationToken = default) =>
+        Locator(selector).IsEditableAsync(cancellationToken);
+
+    /// <summary>Short for <c>Locator(selector).IsHiddenAsync</c>.</summary>
+    public Task<bool> IsHiddenAsync(string selector, CancellationToken cancellationToken = default) =>
+        Locator(selector).IsHiddenAsync(cancellationToken);
+}

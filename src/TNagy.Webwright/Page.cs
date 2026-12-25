@@ -55,7 +55,9 @@ public sealed partial class Page : ILocatorScope, IPage
     public event EventHandler<ConsoleMessage>? Console;
 
     /// <summary>Raised for exceptions that the page's scripts, including those in its frames, did not catch.</summary>
-    public event EventHandler<PageError>? PageError;
+    /// <summary>Raised for exceptions the page's scripts did not catch. The argument is the error's stack, or its
+    /// "Name: message" text when there is no stack.</summary>
+    public event EventHandler<string>? PageError;
 
     /// <summary>Raised when the renderer crashes. The page can only be closed afterwards.</summary>
     public event EventHandler<Page>? Crash;
@@ -234,7 +236,7 @@ public sealed partial class Page : ILocatorScope, IPage
         Response? result = null;
         options ??= new GotoOptions();
         url = Context.ResolveUrl(url);
-        var timeout = options.Timeout ?? DefaultTimeout;
+        var timeout = options.Timeout ?? NavigationTimeout;
         await Waiter.WithTimeoutAsync(timeout, $"navigating to \"{url}\"", async ct =>
         {
             var response = await Session.SendAsync("Page.navigate", new { url }, ct).ConfigureAwait(false);
@@ -423,7 +425,7 @@ public sealed partial class Page : ILocatorScope, IPage
     // ----- Locators -----
 
     /// <summary>Creates a locator from a selector: CSS by default, or <c>css=</c>, <c>xpath=</c> (or a path starting with <c>//</c>), <c>text=</c>.</summary>
-    public Locator Locator(string selector) => new(this, [LocatorStep.ParseSelector(selector)]);
+    public Locator Locator(string selector) => new(this, LocatorStep.ParseChain(selector));
 
     /// <inheritdoc/>
     public Locator GetByText(string text, bool exact = false) => Root().GetByText(text, exact);
@@ -771,11 +773,13 @@ public sealed partial class Page : ILocatorScope, IPage
             {
                 var dialog = new Dialog(
                     session,
+                    this,
                     parameters.GetProperty("type").GetString() ?? "alert",
                     parameters.GetProperty("message").GetString() ?? string.Empty,
                     parameters.TryGetProperty("defaultPrompt", out var prompt) ? prompt.GetString() : null);
+                _openDialog = dialog;
                 var handler = Dialog;
-                if (handler is null)
+                if (handler is null && !Context.HasDialogListener)
                 {
                     _ = Task.Run(async () =>
                     {
@@ -791,7 +795,18 @@ public sealed partial class Page : ILocatorScope, IPage
                 }
                 else
                 {
-                    _ = Task.Run(() => handler(this, dialog));
+                    _ = Task.Run(() => { handler?.Invoke(this, dialog); Context.RaiseDialog(this, dialog); });
+                }
+
+                break;
+            }
+            case "Page.javascriptDialogClosed":
+            {
+                var closed = _openDialog;
+                _openDialog = null;
+                if (closed is not null)
+                {
+                    _events.Post(() => EventWaiter.RaiseEvent(DialogClosed, this, closed));
                 }
 
                 break;
@@ -804,11 +819,14 @@ public sealed partial class Page : ILocatorScope, IPage
                     trace.OnConsole(this, traced.Type, traced.Text);
                 }
 
+                var message = ParseConsoleMessage(parameters, this);
+                RecordConsole(message);
                 if (Console is { } handler)
                 {
-                    var message = ParseConsoleMessage(parameters);
                     _events.Post(() => handler(this, message));
                 }
+
+                Context.OnPageConsole(message);
 
                 break;
             }
@@ -819,10 +837,12 @@ public sealed partial class Page : ILocatorScope, IPage
                     tracing.OnConsole(this, "pageerror", DescribeException(parameters.GetProperty("exceptionDetails")));
                 }
 
+                var text = TNagy.Webwright.PageError.Parse(parameters).ToString();
+                RecordPageError(text);
+                _events.Post(() => Context.RaiseWebError(this, text));
                 if (PageError is { } handler)
                 {
-                    var error = TNagy.Webwright.PageError.Parse(parameters);
-                    _events.Post(() => handler(this, error));
+                    _events.Post(() => handler(this, text));
                 }
 
                 break;
@@ -830,9 +850,32 @@ public sealed partial class Page : ILocatorScope, IPage
         }
     }
 
-    internal static ConsoleMessage ParseConsoleMessage(JsonElement parameters) => new(
-        parameters.GetProperty("type").GetString() ?? "log",
-        string.Join(" ", parameters.GetProperty("args").EnumerateArray().Select(DescribeArgument)));
+    internal static ConsoleMessage ParseConsoleMessage(JsonElement parameters, Page? page = null)
+    {
+        ConsoleLocation? location = null;
+        if (parameters.TryGetProperty("stackTrace", out var trace)
+            && trace.TryGetProperty("callFrames", out var frames)
+            && frames.GetArrayLength() > 0)
+        {
+            var frame = frames[0];
+            location = new ConsoleLocation(
+                frame.GetProperty("url").GetString() ?? string.Empty,
+                frame.GetProperty("lineNumber").GetInt32(),
+                frame.GetProperty("columnNumber").GetInt32());
+        }
+
+        var timestamp = parameters.TryGetProperty("timestamp", out var time) && time.ValueKind == JsonValueKind.Number
+            ? DateTimeOffset.FromUnixTimeMilliseconds((long)time.GetDouble()).UtcDateTime
+            : DateTime.UtcNow;
+        return new(
+            parameters.GetProperty("type").GetString() ?? "log",
+            string.Join(" ", parameters.GetProperty("args").EnumerateArray().Select(DescribeArgument)))
+        {
+            Location = location,
+            Timestamp = timestamp,
+            Page = page,
+        };
+    }
 
     private static string DescribeArgument(JsonElement argument)
     {
@@ -981,6 +1024,7 @@ public sealed partial class Page : ILocatorScope, IPage
 
     private void OnLifecycle(string loaderId, string name)
     {
+        RaiseLifecycleEvent(name);
         lock (_sync)
         {
             _seenLifecycle.Add(LifecycleKey(loaderId, name));

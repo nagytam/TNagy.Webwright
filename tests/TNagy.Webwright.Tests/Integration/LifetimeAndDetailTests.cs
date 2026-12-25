@@ -36,7 +36,7 @@ public class LifetimeAndDetailTests : BrowserTestBase
         var worker = await StartWorkerAsync("self.say = () => { for (let i = 0; i < 300; i++) console.log(String(i)); };");
         var seen = new ConcurrentQueue<string>();
         var all = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        worker.ConsoleMessageReceived += message =>
+        worker.Console += (_, message) =>
         {
             seen.Enqueue(message.Text);
             if (seen.Count == 300)
@@ -58,7 +58,7 @@ public class LifetimeAndDetailTests : BrowserTestBase
         Server.Route("/sw-once.js", "self.addEventListener('install', () => self.skipWaiting());", "application/javascript");
         Server.Route("/once/", "<!doctype html><title>once</title>");
         var raised = 0;
-        Context.ServiceWorkerCreated += _ => Interlocked.Increment(ref raised);
+        Context.ServiceWorker += (_, _) => Interlocked.Increment(ref raised);
         await Page.GotoAsync(Server.Url("/once/"));
         await Page.EvaluateAsync<bool>(
             "navigator.serviceWorker.register('/sw-once.js', { scope: '/once/' }).then(() => navigator.serviceWorker.ready).then(() => true)");

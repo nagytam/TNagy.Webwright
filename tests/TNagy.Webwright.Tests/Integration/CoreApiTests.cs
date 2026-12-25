@@ -369,8 +369,7 @@ public class KeyboardAndMouseTests : BrowserTestBase
         await SetHtmlAsync("<div style='height:4000px'></div>");
         await Page.Mouse.MoveAsync(100, 100);
         await Page.Mouse.WheelAsync(0, 300);
-        await Task.Delay(300);
-        Assert.IsTrue(await Page.EvaluateAsync<double>("window.scrollY") > 0);
+        await Eventually.UntilAsync(async () => await Page.EvaluateAsync<double>("window.scrollY") > 0, "the wheel to scroll the page");
     }
 
     [TestMethod]

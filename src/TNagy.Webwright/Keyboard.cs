@@ -46,7 +46,14 @@ public sealed class Keyboard : IKeyboard
     /// Presses and releases a key or chord, e.g. "Enter" or "Control+Shift+ArrowLeft".
     /// Modifiers are held for the duration of the main key.
     /// </summary>
-    public async Task PressAsync(string keyOrChord, CancellationToken cancellationToken = default)
+    public Task PressAsync(string keyOrChord, CancellationToken cancellationToken = default) =>
+        PressAsync(keyOrChord, 0, cancellationToken);
+
+    /// <summary>
+    /// Like <see cref="PressAsync(string, CancellationToken)"/>, but waits <paramref name="delayMs"/> milliseconds
+    /// between pressing the main key and releasing it.
+    /// </summary>
+    public async Task PressAsync(string keyOrChord, double delayMs, CancellationToken cancellationToken = default)
     {
         var parts = keyOrChord.Split('+');
         var key = parts[^1].Length == 0 && parts.Length > 1 ? "+" : parts[^1];
@@ -60,6 +67,11 @@ public sealed class Keyboard : IKeyboard
         try
         {
             await DownAsync(key, cancellationToken).ConfigureAwait(false);
+            if (delayMs > 0)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(delayMs), cancellationToken).ConfigureAwait(false);
+            }
+
             await UpAsync(key, cancellationToken).ConfigureAwait(false);
         }
         finally

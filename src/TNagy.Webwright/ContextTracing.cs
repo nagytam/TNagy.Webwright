@@ -32,6 +32,7 @@ public sealed class ContextTracing
 {
     private readonly BrowserContext _context;
     private TraceSession? _session;
+    private EventHandler<Request>? _requestHandler;
 
     internal ContextTracing(BrowserContext context) => _context = context;
 
@@ -47,7 +48,8 @@ public sealed class ContextTracing
             throw new WebwrightException("Tracing is already in progress.");
         }
 
-        _context.Request += session.OnRequest;
+        _requestHandler = (_, request) => session.OnRequest(request);
+        _context.Request += _requestHandler;
         await Task.WhenAll(_context.Pages.Select(page => AttachAsync(page, session, cancellationToken))).ConfigureAwait(false);
     }
 
@@ -56,7 +58,8 @@ public sealed class ContextTracing
     {
         var session = Interlocked.Exchange(ref _session, null)
             ?? throw new WebwrightException("Tracing has not been started.");
-        _context.Request -= session.OnRequest;
+        _context.Request -= _requestHandler;
+        _requestHandler = null;
         foreach (var page in _context.Pages)
         {
             if (path is not null && session.Options.Screenshots)
@@ -76,6 +79,27 @@ public sealed class ContextTracing
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         await File.WriteAllTextAsync(full, TraceViewer.Render(session.ToDocument()), cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Starts recording a chunk. Here a chunk is one whole recording, so this is <see cref="StartAsync"/>, and it
+    /// throws while a recording is in progress.
+    /// </summary>
+    public Task StartChunkAsync(ContextTracingOptions? options = null, CancellationToken cancellationToken = default) =>
+        StartAsync(options, cancellationToken);
+
+    /// <summary>Stops the chunk and writes it to <paramref name="path"/>, or discards it when null. See <see cref="StopAsync"/>.</summary>
+    public Task StopChunkAsync(string? path = null, CancellationToken cancellationToken = default) =>
+        StopAsync(path, cancellationToken);
+
+    /// <summary>Records the network of the context to a HAR file until <see cref="StopHarAsync"/>.</summary>
+    public Task StartHarAsync(string path, HarRecordOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        _context.StartHar(path, options);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Stops recording the HAR and writes the file.</summary>
+    public Task StopHarAsync(CancellationToken cancellationToken = default) => _context.StopHarAsync(cancellationToken);
 
     internal async Task AttachAsync(Page page, TraceSession session, CancellationToken cancellationToken = default)
     {

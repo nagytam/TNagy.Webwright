@@ -156,7 +156,7 @@ public sealed class BrowserManagementTests
         await page.EvaluateAsync<object>("localStorage.setItem('k', 'v'); document.cookie = 'p=1; max-age=3600'");
         var second = await context.NewPageAsync();
         await second.GotoAsync(Server.Url("/persist"));
-        Assert.AreEqual("v", (await context.StorageStateAsync()).Origins.Single().LocalStorage.Single().Value);
+        Assert.AreEqual("v", StorageState.Parse(await context.StorageStateAsync()).Origins.Single().LocalStorage.Single().Value);
 
         await context.CloseAsync();
 

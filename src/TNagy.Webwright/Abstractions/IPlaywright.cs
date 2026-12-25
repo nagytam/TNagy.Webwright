@@ -6,4 +6,10 @@ public interface IPlaywright : IAsyncDisposable
 {
     /// <summary>The Chromium browser type.</summary>
     IBrowserType Chromium { get; }
+
+    /// <summary>Makes HTTP requests without a browser.</summary>
+    ApiRequest ApiRequest { get; }
+
+    /// <summary>Context options for common phones, tablets and desktops: <c>playwright.Devices["iPhone 13"]</c>.</summary>
+    DeviceDescriptors Devices { get; }
 }

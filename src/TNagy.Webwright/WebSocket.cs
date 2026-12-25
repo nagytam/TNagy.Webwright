@@ -39,13 +39,13 @@ public sealed class WebSocket
         }
     }
 
-    public event Action<WebSocketFrame>? FrameSent;
+    public event EventHandler<WebSocketFrame>? FrameSent;
 
-    public event Action<WebSocketFrame>? FrameReceived;
+    public event EventHandler<WebSocketFrame>? FrameReceived;
 
-    public event Action<WebSocket>? Closed;
+    public event EventHandler<WebSocket>? Close;
 
-    public event Action<string>? SocketError;
+    public event EventHandler<string>? SocketError;
 
     /// <summary>Returns the first message, past or future, that matches <paramref name="predicate"/>.</summary>
     public async Task<WebSocketFrame> WaitForFrameAsync(Func<WebSocketFrame, bool> predicate, double? timeout = null, CancellationToken cancellationToken = default)
@@ -88,6 +88,32 @@ public sealed class WebSocket
         }
     }
 
+    /// <summary>Returns the first message sent by the page that matches <paramref name="predicate"/>, past or future.</summary>
+    public Task<WebSocketFrame> WaitForFrameSentAsync(Func<WebSocketFrame, bool>? predicate = null, double? timeout = null, CancellationToken cancellationToken = default) =>
+        WaitForFrameAsync(frame => frame.Sent && (predicate?.Invoke(frame) ?? true), timeout, cancellationToken);
+
+    /// <summary>Returns the first message received by the page that matches <paramref name="predicate"/>, past or future.</summary>
+    public Task<WebSocketFrame> WaitForFrameReceivedAsync(Func<WebSocketFrame, bool>? predicate = null, double? timeout = null, CancellationToken cancellationToken = default) =>
+        WaitForFrameAsync(frame => !frame.Sent && (predicate?.Invoke(frame) ?? true), timeout, cancellationToken);
+
+    /// <summary>Runs <paramref name="action"/> and returns the first sent message that matches, which may have arrived before the action ended.</summary>
+    public async Task<WebSocketFrame> RunAndWaitForFrameSentAsync(Func<Task> action, Func<WebSocketFrame, bool>? predicate = null, double? timeout = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var waiting = WaitForFrameSentAsync(predicate, timeout, cancellationToken);
+        await action().ConfigureAwait(false);
+        return await waiting.ConfigureAwait(false);
+    }
+
+    /// <summary>Runs <paramref name="action"/> and returns the first received message that matches, which may have arrived before the action ended.</summary>
+    public async Task<WebSocketFrame> RunAndWaitForFrameReceivedAsync(Func<Task> action, Func<WebSocketFrame, bool>? predicate = null, double? timeout = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var waiting = WaitForFrameReceivedAsync(predicate, timeout, cancellationToken);
+        await action().ConfigureAwait(false);
+        return await waiting.ConfigureAwait(false);
+    }
+
     internal void Add(WebSocketFrame frame)
     {
         lock (_sync)
@@ -96,14 +122,14 @@ public sealed class WebSocket
             EventWaiter.Raise(FrameAdded, frame);
         }
 
-        _queue.Post(() => EventWaiter.Raise(frame.Sent ? FrameSent : FrameReceived, frame));
+        _queue.Post(() => EventWaiter.RaiseEvent(frame.Sent ? FrameSent : FrameReceived, this, frame));
     }
 
-    internal void Fail(string error) => _queue.Post(() => EventWaiter.Raise(SocketError, error));
+    internal void Fail(string error) => _queue.Post(() => EventWaiter.RaiseEvent(SocketError, this, error));
 
-    internal void Close()
+    internal void MarkClosed()
     {
         IsClosed = true;
-        _queue.Post(() => EventWaiter.Raise(Closed, this));
+        _queue.Post(() => EventWaiter.RaiseEvent(Close, this, this));
     }
 }

@@ -20,4 +20,10 @@ public interface IBrowser : IAsyncDisposable
 
     /// <summary>Closes the browser and everything in it.</summary>
     Task CloseAsync();
+
+    /// <summary>Raised once when the browser closes or the connection is lost.</summary>
+    event EventHandler<IBrowser>? Disconnected;
+
+    /// <summary>Opens a raw protocol session to the browser itself.</summary>
+    Task<CDPSession> NewBrowserCDPSessionAsync(CancellationToken cancellationToken = default);
 }

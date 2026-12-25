@@ -535,9 +535,14 @@ internal static class PageScript
       case 'alt':
         return attributeStep(current, step, 'alt');
       case 'testid': {
+        const attribute = step.attribute || 'data-testid';
         const match = step.pattern ? matcher(null, step.pattern) : (actual) => actual === step.value;
         return collect(current, (root) => descendants(root).filter((el) =>
-          el.hasAttribute('data-testid') && match(el.getAttribute('data-testid'))));
+          el.hasAttribute(attribute) && match(el.getAttribute(attribute))));
+      }
+      case 'visible': {
+        const wanted = step.value !== 'false';
+        return current.filter((el) => isVisible(el) === wanted);
       }
       case 'filter': {
         const has = matcher(step.hasText, step.hasTextPattern, false);

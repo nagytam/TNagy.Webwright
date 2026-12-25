@@ -91,6 +91,12 @@ public sealed class BrowserTypeLaunchOptions
     /// <summary>Maximum time in milliseconds to wait for the browser to start. Defaults to 30 seconds.</summary>
     public double Timeout { get; set; } = 30_000;
 
+    /// <summary>
+    /// Waits this many milliseconds after each locator action (click, fill, check and so on), so a run can be watched.
+    /// Calls made on <see cref="Keyboard"/> and <see cref="Mouse"/> directly are not slowed.
+    /// </summary>
+    public double? SlowMo { get; set; }
+
     /// <summary>Keep the Chromium sandbox enabled. Set to false when running as root in a container.</summary>
     public bool ChromiumSandbox { get; set; } = true;
 }
@@ -326,6 +332,9 @@ public sealed class FilterOptions
 
     /// <summary>A locator that must match nothing inside the element.</summary>
     public Locator? HasNot { get; set; }
+
+    /// <summary>When true, only visible elements match; when false, only hidden ones.</summary>
+    public bool? Visible { get; set; }
 }
 
 /// <summary>Options for <see cref="Locator"/> role queries.</summary>
@@ -397,4 +406,17 @@ public sealed class Cookie
 }
 
 /// <summary>A message written to the page's console by <c>console.log</c> and friends.</summary>
-public sealed record ConsoleMessage(string Type, string Text);
+public sealed record ConsoleMessage(string Type, string Text)
+{
+    /// <summary>Where the call was made, when the browser reports it.</summary>
+    public ConsoleLocation? Location { get; init; }
+
+    /// <summary>When the call was made, in UTC.</summary>
+    public DateTime Timestamp { get; init; }
+
+    /// <summary>The page that logged the message; null for a service worker.</summary>
+    public Page? Page { get; init; }
+}
+
+/// <summary>Where a console call was made in the page's scripts.</summary>
+public sealed record ConsoleLocation(string Url, int LineNumber, int ColumnNumber);

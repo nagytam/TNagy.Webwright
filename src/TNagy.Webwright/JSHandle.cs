@@ -127,6 +127,100 @@ public sealed class ElementHandle : JSHandle
 
     private Locator Pinned => new(this);
 
+    /// <summary>Double-clicks the element.</summary>
+    public Task DblClickAsync(ActionOptions? options = null, CancellationToken cancellationToken = default) => Pinned.DblClickAsync(options, cancellationToken);
+
+    /// <summary>Focuses the element.</summary>
+    public Task FocusAsync(CancellationToken cancellationToken = default) => Pinned.FocusAsync(null, cancellationToken);
+
+    /// <summary>Taps the element with a touch event.</summary>
+    public Task TapAsync(ActionOptions? options = null, CancellationToken cancellationToken = default) => Pinned.TapAsync(options, cancellationToken);
+
+    /// <summary>Checks or unchecks the element.</summary>
+    public Task SetCheckedAsync(bool checkedState, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Pinned.SetCheckedAsync(checkedState, options, cancellationToken);
+
+    /// <summary>Types the text into the element, one key at a time.</summary>
+    public Task TypeAsync(string text, TypeOptions? options = null, CancellationToken cancellationToken = default) => Pinned.TypeAsync(text, options, cancellationToken);
+
+    /// <summary>Selects the option with this value in a select element.</summary>
+    public Task<IReadOnlyList<string>> SelectOptionAsync(string value, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Pinned.SelectOptionAsync(value, options, cancellationToken);
+
+    /// <summary>Selects the options with these values in a select element.</summary>
+    public Task<IReadOnlyList<string>> SelectOptionAsync(string[] values, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        Pinned.SelectOptionAsync(values, options, cancellationToken);
+
+    /// <summary>Selects the element's text.</summary>
+    public Task SelectTextAsync(ActionOptions? options = null, CancellationToken cancellationToken = default) => Pinned.SelectTextAsync(options, cancellationToken);
+
+    /// <summary>Dispatches an event of this type on the element.</summary>
+    public Task DispatchEventAsync(string type, object? eventInit = null, CancellationToken cancellationToken = default) =>
+        Pinned.DispatchEventAsync(type, eventInit, null, cancellationToken);
+
+    /// <summary>Whether a checkbox or radio is checked. Does not wait.</summary>
+    public Task<bool> IsCheckedAsync(CancellationToken cancellationToken = default) => Pinned.IsCheckedAsync(null, cancellationToken);
+
+    /// <summary>Whether the element is disabled. Does not wait.</summary>
+    public Task<bool> IsDisabledAsync(CancellationToken cancellationToken = default) => Pinned.IsDisabledAsync(cancellationToken);
+
+    /// <summary>Whether the element is enabled. Does not wait.</summary>
+    public Task<bool> IsEnabledAsync(CancellationToken cancellationToken = default) => Pinned.IsEnabledAsync(cancellationToken);
+
+    /// <summary>Whether the element can be edited. Does not wait.</summary>
+    public Task<bool> IsEditableAsync(CancellationToken cancellationToken = default) => Pinned.IsEditableAsync(cancellationToken);
+
+    /// <summary>Whether the element is hidden. Does not wait.</summary>
+    public Task<bool> IsHiddenAsync(CancellationToken cancellationToken = default) => Pinned.IsHiddenAsync(cancellationToken);
+
+    /// <summary>The frame whose document contains the element.</summary>
+    public Task<Frame> OwnerFrameAsync(CancellationToken cancellationToken = default) => Task.FromResult(Scope);
+
+    /// <summary>
+    /// The first descendant matching the CSS selector, or null. Unlike the page's selectors, this takes CSS only.
+    /// </summary>
+    public async Task<ElementHandle?> QuerySelectorAsync(string selector, CancellationToken cancellationToken = default) =>
+        (await EvaluateHandleAsync("(element, selector) => element.querySelector(selector)", selector, cancellationToken).ConfigureAwait(false)).AsElement();
+
+    /// <summary>The descendants matching the CSS selector. Takes CSS only, as <see cref="QuerySelectorAsync"/> does.</summary>
+    public async Task<IReadOnlyList<ElementHandle>> QuerySelectorAllAsync(string selector, CancellationToken cancellationToken = default)
+    {
+        await using var array = await ElementsArrayAsync(selector, cancellationToken).ConfigureAwait(false);
+        return await ElementsOfAsync(array, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Runs <paramref name="expression"/> with the first matching descendant (CSS) and <paramref name="arg"/>. Throws when nothing matches.</summary>
+    public async Task<T?> EvalOnSelectorAsync<T>(string selector, string expression, object? arg = null, CancellationToken cancellationToken = default)
+    {
+        var element = await QuerySelectorAsync(selector, cancellationToken).ConfigureAwait(false)
+            ?? throw new WebwrightException($"No element matches \"{selector}\" inside this element.");
+        await using (element)
+        {
+            return await element.EvaluateAsync<T>(expression, arg, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Runs <paramref name="expression"/> with the array of matching descendants (CSS) and <paramref name="arg"/>.</summary>
+    public async Task<T?> EvalOnSelectorAllAsync<T>(string selector, string expression, object? arg = null, CancellationToken cancellationToken = default)
+    {
+        await using var array = await ElementsArrayAsync(selector, cancellationToken).ConfigureAwait(false);
+        return await array.EvaluateAsync<T>(expression, arg, cancellationToken).ConfigureAwait(false);
+    }
+
+    private Task<JSHandle> ElementsArrayAsync(string selector, CancellationToken cancellationToken) =>
+        EvaluateHandleAsync("(element, selector) => Array.from(element.querySelectorAll(selector))", selector, cancellationToken);
+
+    private static async Task<IReadOnlyList<ElementHandle>> ElementsOfAsync(JSHandle array, CancellationToken cancellationToken)
+    {
+        var properties = await array.GetPropertiesAsync(cancellationToken).ConfigureAwait(false);
+        return properties
+            .Where(p => int.TryParse(p.Key, System.Globalization.NumberStyles.None, null, out _))
+            .OrderBy(p => int.Parse(p.Key, System.Globalization.CultureInfo.InvariantCulture))
+            .Select(p => p.Value.AsElement())
+            .OfType<ElementHandle>()
+            .ToArray();
+    }
+
     // ----- Actions and state -----
 
     public Task ClickAsync(ClickOptions? options = null, CancellationToken cancellationToken = default) => Pinned.ClickAsync(options, cancellationToken);

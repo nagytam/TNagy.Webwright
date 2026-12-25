@@ -155,7 +155,11 @@ public sealed partial class Page
 
     // ----- Events -----
 
-    internal void RaiseRequest(Request request) => EventWaiter.RaiseEvent(Request, this, request);
+    internal void RaiseRequest(Request request)
+    {
+        RecordRequest(request);
+        EventWaiter.RaiseEvent(Request, this, request);
+    }
 
     internal void RaiseResponse(Response response) => EventWaiter.RaiseEvent(Response, this, response);
 

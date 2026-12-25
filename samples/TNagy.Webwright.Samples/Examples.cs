@@ -198,7 +198,7 @@ public static class Examples
         page.Console += (_, message) => problems.Add($"console.{message.Type}: {message.Text}");
         page.PageError += (_, error) =>
         {
-            problems.Add($"uncaught: {error.Message}");
+            problems.Add($"uncaught: {error}");
             reported.TrySetResult();
         };
 

@@ -10,11 +10,14 @@ public class WebwrightException : Exception
     public WebwrightException(string message, Exception inner) : base(message, inner) { }
 }
 
-/// <summary>An operation did not complete within its timeout.</summary>
-public sealed class WebwrightTimeoutException : WebwrightException
+/// <summary>An operation did not complete within its timeout. Derives from <see cref="TimeoutException"/>, as Playwright's does.</summary>
+public sealed class WebwrightTimeoutException : TimeoutException
 {
     /// <summary>Creates the exception.</summary>
     public WebwrightTimeoutException(string message) : base(message) { }
+
+    /// <summary>Creates the exception.</summary>
+    public WebwrightTimeoutException(string message, Exception inner) : base(message, inner) { }
 }
 
 /// <summary>No usable Chrome or Chromium executable could be located.</summary>

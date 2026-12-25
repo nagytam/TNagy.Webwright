@@ -208,6 +208,9 @@ public sealed class BrowserTypeLaunchPersistentContextOptions : BrowserNewContex
     /// <summary>Maximum time in milliseconds to wait for the browser to start. Defaults to 30 seconds.</summary>
     public double Timeout { get; set; } = 30_000;
 
+    /// <summary>Waits this many milliseconds after each locator action, see <see cref="BrowserTypeLaunchOptions.SlowMo"/>.</summary>
+    public double? SlowMo { get; set; }
+
     /// <summary>Keep the Chromium sandbox enabled. Set to false when running as root in a container.</summary>
     public bool ChromiumSandbox { get; set; } = true;
 

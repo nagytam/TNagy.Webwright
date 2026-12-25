@@ -125,6 +125,16 @@ public sealed partial class BrowserContext : IBrowserContext
     /// Closes the context and every page in it. Closing a persistent context closes its browser. The default context
     /// of a browser reached with <see cref="BrowserType.ConnectOverCDPAsync"/> is left open; only a HAR recording ends.
     /// </summary>
+    /// <summary>Raised once when the context closes.</summary>
+    public event EventHandler<BrowserContext>? Close;
+
+    /// <summary>Raised for each console message of any page of the context. The page is in <see cref="ConsoleMessage.Page"/>.</summary>
+    public event EventHandler<ConsoleMessage>? Console;
+
+    /// <summary>Forwards a console message of one of the context's pages.</summary>
+    internal void OnPageConsole(ConsoleMessage message) =>
+        Events.Post(() => EventWaiter.RaiseEvent(Console, this, message));
+
     public async Task CloseAsync()
     {
         if (Id is null)
@@ -176,6 +186,7 @@ public sealed partial class BrowserContext : IBrowserContext
         Browser.RemoveContext(this);
         await FinishVideosAsync().ConfigureAwait(false);
         await DisposeApiRequestAsync().ConfigureAwait(false);
+        EventWaiter.RaiseEvent(Close, this, this);
 
         if (harFailure is not null)
         {
