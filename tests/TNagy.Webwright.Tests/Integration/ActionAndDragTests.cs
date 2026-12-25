@@ -138,6 +138,14 @@ button { animation: slide 1.2s linear }</style>
 button { width: 300px; animation: slide 5s linear infinite }</style>
 <button onclick="window.n = 1">Go</button>
 """);
+        // Wait until the animation has visibly moved the button, so the stability check runs against a moving element.
+        await Page.WaitForFunctionAsync("""
+() => {
+  const b = document.querySelector('button');
+  if (window.startX === undefined) window.startX = b.getBoundingClientRect().x;
+  return b.getBoundingClientRect().x !== window.startX;
+}
+""");
         var error = await Assert.ThrowsAsync<WebwrightTimeoutException>(() => Page.Locator("button").ClickAsync(new ClickOptions { Timeout = 800 }));
         StringAssert.Contains(error.Message, "not stable");
         await Page.Locator("button").ClickAsync(new ClickOptions { Force = true });
