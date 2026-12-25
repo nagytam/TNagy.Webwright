@@ -101,8 +101,12 @@ public sealed class NetworkAndTracingParityTests : BrowserTestBase
         Assert.AreSame(response, response.Request.ExistingResponse());
         Assert.IsNull(response.Request.PostDataBuffer);
         Assert.IsNull(response.Request.PostDataJSON());
-        Assert.IsNotNull(await response.Request.HeaderValueAsync("accept"));
-        Assert.IsTrue((await response.Request.HeadersArrayAsync()).Count > 0);
+        var url = Server.Url("/details-fetch");
+        Server.Route("/details-fetch", "<title>fetched</title>");
+        await Page.EvaluateAsync<int>($"fetch('{url}', {{ headers: {{ 'x-probe': 'yes' }} }}).then(() => 0)");
+        var request = (await Page.RequestsAsync()).Last(r => r.Url == url);
+        Assert.AreEqual("yes", await request.HeaderValueAsync("x-probe"));
+        Assert.IsTrue((await request.HeadersArrayAsync()).Any(h => h.Name == "x-probe" && h.Value == "yes"));
     }
 
     [TestMethod]

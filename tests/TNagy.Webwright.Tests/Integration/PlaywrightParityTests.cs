@@ -96,7 +96,8 @@ public sealed class PlaywrightParityTests : BrowserTestBase
 
         var watch = Stopwatch.StartNew();
         await Page.WaitForTimeoutAsync(150);
-        Assert.IsGreaterThanOrEqualTo(150, watch.ElapsedMilliseconds);
+        // Task.Delay can wake a little early relative to the stopwatch on some platforms, so allow for timer resolution.
+        Assert.IsGreaterThanOrEqualTo(130, watch.ElapsedMilliseconds);
 
         await Page.DblClickAsync("#d");
         Assert.AreEqual(1, await Page.EvaluateAsync<int>("window.dbl"));
