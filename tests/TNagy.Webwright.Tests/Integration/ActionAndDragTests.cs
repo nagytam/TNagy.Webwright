@@ -133,12 +133,51 @@ button { animation: slide 1.2s linear }</style>
     [TestMethod]
     public async Task Click_NeverStableElement_TimesOutUnlessForced()
     {
+        // A timer moves the button, not a CSS animation: timers keep running when the browser does not paint frames,
+        // so the button's box changes between the two frames the stability check compares.
         await SetHtmlAsync("""
-<style>@keyframes slide { from { margin-left: 0 } to { margin-left: 500px } }
-button { width: 300px; animation: slide 5s linear infinite }</style>
+<style>button { width: 300px }</style>
 <button onclick="window.n = 1">Go</button>
+<script>
+  const moving = document.querySelector('button');
+  let step = 0;
+  setInterval(() => { moving.style.marginLeft = (step = (step + 1) % 500) + 'px'; }, 10);
+</script>
 """);
-        var error = await Assert.ThrowsAsync<WebwrightTimeoutException>(() => Page.Locator("button").ClickAsync(new ClickOptions { Timeout = 800 }));
+        // Wait until the animation has visibly moved the button, so the stability check runs against a moving element.
+        await Page.WaitForFunctionAsync("""
+() => {
+  const b = document.querySelector('button');
+  if (window.startX === undefined) window.startX = b.getBoundingClientRect().x;
+  return b.getBoundingClientRect().x !== window.startX;
+}
+""");
+        // Diagnostics for the macOS CI failure: frames the page runs, box positions it sees, and its visibility.
+        var samples = await Page.EvaluateAsync<string>("""
+() => new Promise((resolve) => {
+  const b = document.querySelector('button');
+  const xs = [];
+  let frames = 0;
+  const frame = () => { frames++; requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+  const sampler = setInterval(() => xs.push(b.getBoundingClientRect().x), 50);
+  setTimeout(() => {
+    clearInterval(sampler);
+    resolve(JSON.stringify({ frames, xs, visibility: document.visibilityState, focus: document.hasFocus() }));
+  }, 300);
+})
+""");
+        WebwrightTimeoutException? error = null;
+        try
+        {
+            await Page.Locator("button").ClickAsync(new ClickOptions { Timeout = 800 });
+        }
+        catch (WebwrightTimeoutException timeout)
+        {
+            error = timeout;
+        }
+
+        Assert.IsNotNull(error, $"the click went through an unstable element; page samples: {samples}");
         StringAssert.Contains(error.Message, "not stable");
         await Page.Locator("button").ClickAsync(new ClickOptions { Force = true });
         Assert.AreEqual(1, await Page.EvaluateAsync<int>("window.n"));
