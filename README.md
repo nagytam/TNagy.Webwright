@@ -190,8 +190,65 @@ public sealed class HomeTests : PageTest
 Override `LaunchOptions`, `ContextOptions`, `TraceOnFailure` (on by default) or
 `DownloadChromeIfMissing` (off by default, Chrome only).
 
+## Playwright compatibility
+
+The API follows Playwright for .NET where it can. Code written against Playwright compiles here
+in most places, and these are the points where it does not, or where this library goes further.
+
+### Interfaces
+
+`IPlaywright`, `IBrowserType`, `IBrowser`, `IBrowserContext`, `IPage`, `IFrame`, `ILocator`, `IMouse` and
+`IKeyboard` are public. The concrete classes implement them, so code typed to the interface works with
+either. `IPage` and `IBrowserContext` also declare `RouteWebSocketAsync`, and `IBrowserContext` declares
+`RouteAsync`. `ILocator` declares `Locator(string)`, the Playwright name for `Locate`.
+
+### Matching names and shapes
+
+| Playwright | Here | Notes |
+| --- | --- | --- |
+| `GetByRole(AriaRole.Tab)` | `GetByRole(AriaRole role, GetByRoleOptions?)` | The string overload stays. `AriaRole` members are the lowercase role names. |
+| `GetByLabel("x", new GetByLabelOptions { Exact = true })` | `GetByLabel(string, GetByLabelOptions)` | The `bool exact` overload stays. |
+| `Expect(x).ToBeVisibleAsync(new() { Timeout = 5_000 })` | An `AssertionOptions` overload on every assertion that takes a timeout | The `double? timeout` overloads stay. A bare `null` second argument is ambiguous, so cast it: `(AssertionOptions?)null`. |
+| `locator.First`, `locator.Last` | Properties | Breaking change from the methods `First()` and `Last()`. |
+| `locator.SelectOptionAsync(new SelectOptionValue { Label = "Apple" })` | `SelectOptionValue { Value, Label, Index }` overloads | A string still selects by value or label. |
+| `locator.EvaluateAsync("el => ...")` | Non-generic overload returning `JsonElement?` | Also on `Page`, `Frame` and `ILocator`. |
+| `Page.RouteWebSocketAsync`, `BrowserContext.RouteWebSocketAsync` | Both exist | Context routes cover every page, including pages opened later. |
+
+### Events
+
+Page events use Playwright's names, and their handlers take the sender and the argument:
+
+```csharp
+page.Console += (_, message) => Console.WriteLine(message.Text);
+page.Dialog += async (_, dialog) => await dialog.AcceptAsync();
+```
+
+| Previously | Now |
+| --- | --- |
+| `Closed` | `Close` |
+| `DialogOpened` | `Dialog` |
+| `ConsoleMessageReceived` | `Console` |
+| `Crashed` | `Crash` |
+| `WorkerCreated` | `Worker` |
+
+`Worker`, `WebSocket` and `BrowserContext` events keep their earlier names and one-argument handlers.
+
+### Differences from Playwright
+
+- `GetByRole`, `GetByLabel` and the other locator factories on the concrete `Page`, `Frame` and `Locator`
+  classes return `Locator`. Playwright returns `ILocator`. Type the variable as `ILocator` to get the
+  interface. The concrete return type stays because callers use members only `Locator` has.
+- `PageError` passes this library's `PageError` object. Playwright passes a string.
+- `IPage` exposes the `Console` and `PageError` events. The other page events are on the concrete `Page`.
+- `ILocator` has the non-generic `EvaluateAsync` but no generic `EvaluateAsync<T>`. Use the concrete
+  `Locator` for the generic form.
+- A page that opens while a context WebSocket route is being added can run that route's handler twice.
+
 ## Changes from the previous version
 
+- `First` and `Last` are properties, not methods: `locator.First.ClickAsync()`.
+- Page events were renamed to Playwright's names, and take `(sender, argument)` handlers. See
+  [Playwright compatibility](#playwright-compatibility).
 - `WaitForFunctionAsync` calls the expression when it is a function and awaits promises, like `EvaluateAsync`.
 - Timeouts now also end a call that the page does not answer.
 - Closing the page that `Browser.NewPageAsync` returned closes its context too, unless the context has other
@@ -278,6 +335,9 @@ during actions, not during assertions or waits. `Times` removes a handler after 
 handler gets a `WebSocketRoute`: `OnMessage`, `Send`, `SendBinary`, `Close` and `OnClose`. Routes apply to
 documents that load after they are set, and to the current main document.
 
+`BrowserContext.RouteWebSocketAsync(urlGlob, handler)` does the same for every page of the context, including
+pages opened later. Messages the page sends before `OnMessage` is set are kept and delivered when it is set.
+
 ## Known gaps
 
 - WebSocket routes cannot forward to a real server (Playwright's `ConnectToServer`). A mocked socket never connects.
@@ -294,7 +354,8 @@ documents that load after they are set, and to the current main document.
 - `Clock` does not affect workers or CSS animations.
 - Videos are Motion JPEG AVI files, and traces use TNagy.Webwright's own HTML format, not Playwright's
   `trace.zip`.
-- Page-level routes do not apply to popups or service workers; use context routes for those.
+- Page-level routes do not apply to popups or service workers; use context routes for those. Context
+  WebSocket routes reach popups, but not service workers.
   Requests a service worker answers from its own cache are not intercepted.
 - `StorageStateAsync` leaves out `sessionStorage`.
 - WebUSB and Web MIDI have no CDP domain, so they cannot be emulated.
