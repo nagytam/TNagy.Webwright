@@ -36,7 +36,7 @@ public class LifetimeAndDetailTests : BrowserTestBase
         var worker = await StartWorkerAsync("self.say = () => { for (let i = 0; i < 300; i++) console.log(String(i)); };");
         var seen = new ConcurrentQueue<string>();
         var all = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        worker.ConsoleMessageReceived += message =>
+        worker.Console += (_, message) =>
         {
             seen.Enqueue(message.Text);
             if (seen.Count == 300)

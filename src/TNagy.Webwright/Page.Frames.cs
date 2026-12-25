@@ -164,7 +164,7 @@ public sealed partial class Page
                     frame.IsDetached = false;
                 }
 
-                Post(FrameAttached, frame);
+                PostFrame(FrameAttached, frame, (c, f) => c.RaiseFrameAttached(f));
                 break;
             }
 
@@ -178,8 +178,8 @@ public sealed partial class Page
                     frame = ApplyFrameInfo(session, info, removed);
                 }
 
-                removed.ForEach(f => Post(FrameDetached, f));
-                Post(FrameNavigated, frame);
+                removed.ForEach(f => PostFrame(FrameDetached, f, (c, x) => c.RaiseFrameDetached(x)));
+                PostFrame(FrameNavigated, frame, (c, f) => c.RaiseFrameNavigated(f));
                 break;
             }
 
@@ -211,7 +211,7 @@ public sealed partial class Page
                     }
                 }
 
-                removed.ForEach(f => Post(FrameDetached, f));
+                removed.ForEach(f => PostFrame(FrameDetached, f, (c, x) => c.RaiseFrameDetached(x)));
                 break;
             }
 
@@ -518,6 +518,13 @@ public sealed partial class Page
         {
             RemoveChild(id);
         }
+    }
+
+    private void PostFrame(EventHandler<Frame>? handler, Frame frame, Action<BrowserContext, Frame> contextRaise)
+    {
+        Post(handler, frame);
+        var context = Context;
+        _events.Post(() => contextRaise(context, frame));
     }
 
     private void Post<T>(Action<T>? handler, T value)

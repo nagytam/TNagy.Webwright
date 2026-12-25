@@ -205,7 +205,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
         return 0;
     }
 
-    private Locator Chain(params LocatorStep[] more) => new(Page, _steps.Concat(more).ToArray(), _frame);
+    private Locator Chain(params LocatorStep[] more) => new(Page, _steps.Concat(more).ToArray(), _frame) { DescribedAs = DescribedAs };
 
     /// <summary>A short description, for messages.</summary>
     public override string ToString() =>

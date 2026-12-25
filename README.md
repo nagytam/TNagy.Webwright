@@ -304,8 +304,6 @@ listed in step 4.
 | `Mouse.MoveAsync(x, y, new() { Steps = 5 })` | `Mouse.MoveAsync(x, y, steps: 5)` |
 | `Tracing.StopAsync(new() { Path = "t.zip" })` | `Tracing.StopAsync("trace.html")` |
 | `page.APIRequest`, `playwright.APIRequest` | `ApiRequest` (on `BrowserContext` and `Playwright`) |
-| `page.Load`, `page.DOMContentLoaded` events | `page.WaitForLoadStateAsync(...)` |
-| `Frame.ClickAsync(selector)` and other selector shortcuts on frames | `frame.Locator(selector).ClickAsync()` |
 | `locator.Locator(selector)` on a `Locator` (on an `ILocator` it works) | `locator.Locate(selector)` |
 
 For example, this Playwright code:
@@ -380,9 +378,11 @@ page.Dialog += async (_, dialog) => await dialog.AcceptAsync();
 | `Crashed` | `Crash` |
 | `WorkerCreated` | `Worker` |
 
-`Worker`, `WebSocket` and `RouteHandlerFailed` keep one-argument handlers. The request, response, page, download,
-service worker, close and console events of `BrowserContext`, and `Browser.Disconnected`, take the sender as in
-Playwright: `context.Request += (_, request) => …`. The context's `ServiceWorkerCreated` is now `ServiceWorker`.
+`WebSocket` and `RouteHandlerFailed` keep one-argument handlers. The request, response, page, download,
+service worker, close, console, dialog, page close, page load, web error and frame events of `BrowserContext`, and
+`Browser.Disconnected`, take the sender as in
+Playwright: `context.Request += (_, request) => …`. The context's `ServiceWorkerCreated` is now `ServiceWorker`. A `Worker` raises `Close` and `Console`, which take the worker as sender, instead of `Closed` and
+`ConsoleMessageReceived`.
 
 Storage state follows Playwright too: `StorageStateAsync` returns the JSON text, `StorageStateOptions` is now
 `BrowserContextStorageStateOptions` with `IndexedDB`, and `StorageState.Parse` reads the text back:
@@ -398,7 +398,25 @@ Other changes:
 - `First` and `Last` are properties, not methods: `locator.First.ClickAsync()`.
 - `PageError` is a string (see [Migrating](#migrating-from-playwright-for-net)); `WebwrightTimeoutException` derives
   from `TimeoutException`.
-- New on `Page`: `WaitForTimeoutAsync`, `PauseAsync` (waits for Enter in the console, and returns at once when the
+- New on `Page`: element queries (`QuerySelectorAsync`, `QuerySelectorAllAsync`, `EvalOnSelectorAsync`,
+  `EvalOnSelectorAllAsync`), `Frame(name)`, `ViewportSize`, `OpenerAsync`, `AriaSnapshotAsync` (of the `html` element),
+  `RequestGCAsync`, `HideHighlightAsync`, `SetDefaultNavigationTimeout` (applies to `GotoAsync`), histories
+  (`ConsoleMessagesAsync`, `PageErrorsAsync`, `RequestsAsync` and their `Clear` methods), `WaitForConsoleMessageAsync`,
+  `RunAndWaitForConsoleMessageAsync`, `WaitForRequestFinishedAsync` and `RunAndWaitForRequestFinishedAsync`, and the
+  `Load`, `DOMContentLoaded` and `DialogClosed` events. The console and error histories keep the last 200 entries; the
+  request history keeps every request of the page.
+- New on `Locator`: `Describe` and `Description`, `Within`, `Visible`, `ElementHandlesAsync`, `EvaluateAllAsync`,
+  `WaitForFunctionAsync`, and `HideHighlightAsync` (of the page).
+- New on `ElementHandle`: the actions `DblClickAsync`, `FocusAsync`, `TapAsync`, `SetCheckedAsync`, `TypeAsync`,
+  `SelectOptionAsync`, `SelectTextAsync`, `DispatchEventAsync`, the `Is*` queries, `OwnerFrameAsync`, and the queries
+  `QuerySelectorAsync`, `QuerySelectorAllAsync`, `EvalOnSelectorAsync` and `EvalOnSelectorAllAsync`. The queries take
+  CSS only, not the locator syntax.
+- New on `Frame`: the selector shortcuts of `Page` (clicks, fills, checks, `Get*`, `Is*`, `SetInputFilesAsync`,
+  `DragAndDropAsync`, `WaitForSelectorAsync`) and the element queries.
+- New events on `BrowserContext`: `Dialog`, `PageClose`, `PageLoad`, `WebError`, `FrameAttached`, `FrameDetached` and
+  `FrameNavigated`. `WebError` is a new class with the `Page` and the `Error`, which is the string form of the page
+  error. `Dialog` takes dialogs in place of the page, so a dialog with no handler anywhere is still dismissed.
+- `WaitForTimeoutAsync`, `PauseAsync` (waits for Enter in the console, and returns at once when the
   input is redirected), `BringToFrontAsync`, `WaitForNavigationAsync` and `RunAndWaitForNavigationAsync` (main frame
   only; they do not return the response), and selector shortcuts for `DblClickAsync`, `TapAsync`, `FocusAsync`,
   `SetCheckedAsync`, `GetAttributeAsync`, `InnerHTMLAsync`, `InputValueAsync`, `IsCheckedAsync`, `IsEnabledAsync`,
@@ -502,7 +520,13 @@ pages opened later. Messages the page sends before `OnMessage` is set are kept a
 - WebSocket routes cannot forward to a real server (Playwright's `ConnectToServer`). A mocked socket never connects.
 - `SlowMo` and `ClickOptions.Delay` are the only delays on actions. `SlowMo` does not apply to direct `Keyboard` and
   `Mouse` calls, and `Keyboard.PressAsync` and `TypeAsync` take a `delayMs` parameter instead of options.
-- Frames have no selector shortcuts beyond the ones they already had, and no navigation waits. Use the page's.
+- Frames have no navigation (`GotoAsync`, `SetContentAsync`, `WaitForNavigationAsync`) and no `FrameElementAsync`. Use
+  the page for navigation.
+- Not implemented from Playwright's surface: `Locator.HighlightAsync`, `Locator.NormalizeAsync`, `Locator.DropAsync`,
+  `Locator.AriaSnapshotJSONAsync`, `ElementHandle.WaitForElementStateAsync`, `ElementHandle.WaitForSelectorAsync`,
+  `Page.Screencast`, `Page.GetByRef`, `Page.Webmcp`, `BackgroundPage` and `BackgroundPages`, and the
+  `JsonElement` overloads of the evaluate methods.
+- Element queries inside an `ElementHandle` take CSS; the page's `QuerySelectorAsync` takes the locator syntax.
 - The interfaces do not yet declare the new `Page` waits and shortcuts; they are on the class only.
 - Aria snapshots list elements with their role, name and states only. Text that is not a name is not included,
   and templates match structure, not exact text.

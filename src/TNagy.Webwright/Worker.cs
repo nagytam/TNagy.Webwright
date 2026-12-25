@@ -25,10 +25,10 @@ public sealed class Worker
     public bool IsClosed => Volatile.Read(ref _closed) == 1;
 
     /// <summary>Raised when the worker is terminated or stopped.</summary>
-    public event Action<Worker>? Closed;
+    public event EventHandler<Worker>? Close;
 
     /// <summary>Raised when the worker calls a console method.</summary>
-    public event Action<ConsoleMessage>? ConsoleMessageReceived;
+    public event EventHandler<ConsoleMessage>? Console;
 
     /// <summary>Raised for exceptions the worker did not catch.</summary>
     public event Action<PageError>? Error;
@@ -97,15 +97,15 @@ public sealed class Worker
 
         Session.Abort(method => new TargetClosedException($"Cannot complete \"{method}\": the worker is closed."));
         Session.Dispose();
-        _events.Post(() => EventWaiter.Raise(Closed, this));
+        _events.Post(() => EventWaiter.RaiseEvent(Close, this, this));
     }
 
     private void OnEvent(string method, JsonElement parameters)
     {
-        if (method == "Runtime.consoleAPICalled" && ConsoleMessageReceived is { } console)
+        if (method == "Runtime.consoleAPICalled" && Console is { } console)
         {
             var message = Page.ParseConsoleMessage(parameters);
-            _events.Post(() => EventWaiter.Raise(console, message));
+            _events.Post(() => EventWaiter.RaiseEvent(console, this, message));
         }
         else if (method == "Runtime.exceptionThrown" && Error is { } error)
         {

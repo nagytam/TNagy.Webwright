@@ -103,6 +103,7 @@ public sealed partial class BrowserContext
 
         page.Close += (_, _) =>
         {
+            RaisePageClose(page);
             lock (_pages)
             {
                 _pages.Remove(page);

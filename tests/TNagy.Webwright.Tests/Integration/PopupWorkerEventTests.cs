@@ -181,7 +181,7 @@ public sealed class PopupWorkerEventTests : BrowserTestBase
         Page.Console += (_, m) => pageLog.TrySetResult(m.Text);
         Page.Worker += (_, w) =>
         {
-            w.ConsoleMessageReceived += m => log.TrySetResult(m.Text);
+            w.Console += (_, m) => log.TrySetResult(m.Text);
             w.Error += e => failure.TrySetResult(e);
         };
 
@@ -196,7 +196,7 @@ public sealed class PopupWorkerEventTests : BrowserTestBase
         Assert.AreSame(worker, Page.Workers.Single());
 
         var closed = new TaskCompletionSource();
-        worker.Closed += _ => closed.TrySetResult();
+        worker.Close += (_, _) => closed.TrySetResult();
         await Page.EvaluateAsync<object>("window.w.terminate()");
         await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.AreEqual(0, Page.Workers.Count);

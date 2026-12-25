@@ -236,7 +236,7 @@ public sealed partial class Page : ILocatorScope, IPage
         Response? result = null;
         options ??= new GotoOptions();
         url = Context.ResolveUrl(url);
-        var timeout = options.Timeout ?? DefaultTimeout;
+        var timeout = options.Timeout ?? NavigationTimeout;
         await Waiter.WithTimeoutAsync(timeout, $"navigating to \"{url}\"", async ct =>
         {
             var response = await Session.SendAsync("Page.navigate", new { url }, ct).ConfigureAwait(false);
@@ -776,8 +776,9 @@ public sealed partial class Page : ILocatorScope, IPage
                     parameters.GetProperty("type").GetString() ?? "alert",
                     parameters.GetProperty("message").GetString() ?? string.Empty,
                     parameters.TryGetProperty("defaultPrompt", out var prompt) ? prompt.GetString() : null);
+                _openDialog = dialog;
                 var handler = Dialog;
-                if (handler is null)
+                if (handler is null && !Context.HasDialogListener)
                 {
                     _ = Task.Run(async () =>
                     {
@@ -793,7 +794,18 @@ public sealed partial class Page : ILocatorScope, IPage
                 }
                 else
                 {
-                    _ = Task.Run(() => handler(this, dialog));
+                    _ = Task.Run(() => { handler?.Invoke(this, dialog); Context.RaiseDialog(this, dialog); });
+                }
+
+                break;
+            }
+            case "Page.javascriptDialogClosed":
+            {
+                var closed = _openDialog;
+                _openDialog = null;
+                if (closed is not null)
+                {
+                    _events.Post(() => EventWaiter.RaiseEvent(DialogClosed, this, closed));
                 }
 
                 break;
@@ -807,6 +819,7 @@ public sealed partial class Page : ILocatorScope, IPage
                 }
 
                 var message = ParseConsoleMessage(parameters, this);
+                RecordConsole(message);
                 if (Console is { } handler)
                 {
                     _events.Post(() => handler(this, message));
@@ -823,10 +836,11 @@ public sealed partial class Page : ILocatorScope, IPage
                     tracing.OnConsole(this, "pageerror", DescribeException(parameters.GetProperty("exceptionDetails")));
                 }
 
+                var text = TNagy.Webwright.PageError.Parse(parameters).ToString();
+                RecordPageError(text);
+                _events.Post(() => Context.RaiseWebError(this, text));
                 if (PageError is { } handler)
                 {
-                    var error = TNagy.Webwright.PageError.Parse(parameters);
-                    var text = error.ToString();
                     _events.Post(() => handler(this, text));
                 }
 
@@ -1009,6 +1023,7 @@ public sealed partial class Page : ILocatorScope, IPage
 
     private void OnLifecycle(string loaderId, string name)
     {
+        RaiseLifecycleEvent(name);
         lock (_sync)
         {
             _seenLifecycle.Add(LifecycleKey(loaderId, name));
