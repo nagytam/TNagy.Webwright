@@ -323,6 +323,60 @@ internal static class PageScript
     root: true, labelledBy: false, includeHidden: isHiddenForAria(el), skip: null, visited: new Set(),
   }));
 
+  // ----- ARIA states, as strings ("true", "false", "2", ...) or null when the element has no such state -----
+
+  const stateValue = (el, key) => {
+    const attr = (name) => (el.getAttribute(name) || '').trim().toLowerCase() || null;
+    switch (key) {
+      case 'checked':
+        if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) return String(el.checked);
+        return attr('aria-checked');
+      case 'disabled':
+        return String(!isEnabled(el));
+      case 'expanded':
+        if (el.tagName === 'DETAILS') return String(el.open);
+        return attr('aria-expanded');
+      case 'pressed':
+        return attr('aria-pressed');
+      case 'selected':
+        if (el.tagName === 'OPTION') return String(el.selected);
+        return attr('aria-selected');
+      case 'level': {
+        const heading = /^H([1-6])$/.exec(el.tagName);
+        return attr('aria-level') || (heading ? heading[1] : null);
+      }
+      default:
+        return null;
+    }
+  };
+
+  // ----- Accessibility tree, for aria snapshots -----
+
+  const ARIA_GENERIC = new Set(['generic', 'none', 'presentation']);
+  const ARIA_STATES = ['checked', 'disabled', 'expanded', 'pressed', 'selected', 'level'];
+  // The nodes an element contributes: its own role with its children, or just its children when it has no role.
+  const ariaNodes = (el) => {
+    if (isHiddenForAria(el)) return [];
+    const children = [];
+    for (const child of el.children) children.push(...ariaNodes(child));
+    const role = roleOf(el);
+    if (!role || ARIA_GENERIC.has(role)) return children;
+    const attrs = {};
+    for (const key of ARIA_STATES) {
+      const value = stateValue(el, key);
+      if (value !== null && value !== 'false') attrs[key] = value;
+    }
+    return [{ role, name: accName(el), attrs, children }];
+  };
+
+  // The text of the element that aria-errormessage points to, while the element is marked invalid.
+  const errorMessage = (el) => {
+    const id = el.getAttribute('aria-errormessage');
+    const scope = el.getRootNode();
+    const target = id && scope.getElementById ? scope.getElementById(id) : null;
+    return target && el.getAttribute('aria-invalid') === 'true' ? normalize(rawText(target)) : '';
+  };
+
   // ----- CSS that pierces shadow roots -----
 
   // Splits a selector list into complex selectors: arrays of { combinator, compound }.
@@ -465,8 +519,10 @@ internal static class PageScript
       }
       case 'role': {
         const match = matcher(step.name, step.pattern, step.exact);
+        const states = step.states ? Object.entries(step.states) : null;
         return collect(current, (root) => descendants(root).filter((el) =>
-          roleOf(el) === step.role && (step.includeHidden || !isHiddenForAria(el)) && (!match || match(accName(el)))));
+          roleOf(el) === step.role && (step.includeHidden || !isHiddenForAria(el)) && (!match || match(accName(el))) &&
+          (!states || states.every(([key, value]) => stateValue(el, key) === value))));
       }
       case 'label': {
         const match = matcher(step.value, step.pattern, step.exact);
@@ -746,6 +802,10 @@ internal static class PageScript
     },
 
     text: textOf,
+
+    ariaSnapshot: (el) => ariaNodes(el),
+
+    errorMessage,
 
     inspect(el) {
       return {

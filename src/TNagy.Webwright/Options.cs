@@ -133,6 +133,9 @@ public sealed class ClickOptions : ActionOptions
     /// <summary>1 for a click, 2 for a double click.</summary>
     public int ClickCount { get; set; } = 1;
 
+    /// <summary>Milliseconds the button is held down before it is released. Zero for an instant click.</summary>
+    public double Delay { get; set; }
+
     /// <summary>Modifier keys held during the click.</summary>
     public KeyModifiers Modifiers { get; set; } = KeyModifiers.None;
 
@@ -339,6 +342,24 @@ public sealed class GetByRoleOptions
 
     /// <summary>Also match elements hidden from assistive technology (display: none, visibility: hidden, aria-hidden).</summary>
     public bool IncludeHidden { get; set; }
+
+    /// <summary>Only elements whose checked state (checkbox, radio, aria-checked) is this.</summary>
+    public bool? Checked { get; set; }
+
+    /// <summary>Only elements that are disabled (true) or enabled (false).</summary>
+    public bool? Disabled { get; set; }
+
+    /// <summary>Only elements whose aria-expanded (or open details) is this.</summary>
+    public bool? Expanded { get; set; }
+
+    /// <summary>Only headings of this level (aria-level, or h1 to h6).</summary>
+    public int? Level { get; set; }
+
+    /// <summary>Only elements whose aria-pressed is this.</summary>
+    public bool? Pressed { get; set; }
+
+    /// <summary>Only elements whose aria-selected (or option selection) is this.</summary>
+    public bool? Selected { get; set; }
 }
 
 /// <summary>A bounding box in CSS pixels, relative to the viewport.</summary>

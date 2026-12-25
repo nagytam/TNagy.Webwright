@@ -63,7 +63,33 @@ public sealed partial class Locator : ILocatorScope
         {
             Pattern = options?.NameRegex is { } pattern ? JsRegex.From(pattern) : null,
             IncludeHidden = options?.IncludeHidden ?? false,
+            States = RoleStates(options),
         });
+
+    private static IReadOnlyDictionary<string, string>? RoleStates(GetByRoleOptions? options)
+    {
+        if (options is null)
+        {
+            return null;
+        }
+
+        var states = new Dictionary<string, string>();
+        void Add(string key, string? value)
+        {
+            if (value is not null)
+            {
+                states[key] = value;
+            }
+        }
+
+        Add("checked", options.Checked?.ToString().ToLowerInvariant());
+        Add("disabled", options.Disabled?.ToString().ToLowerInvariant());
+        Add("expanded", options.Expanded?.ToString().ToLowerInvariant());
+        Add("level", options.Level?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Add("pressed", options.Pressed?.ToString().ToLowerInvariant());
+        Add("selected", options.Selected?.ToString().ToLowerInvariant());
+        return states.Count == 0 ? null : states;
+    }
 
     /// <inheritdoc/>
     public Locator GetByLabel(string text, bool exact = false) => Chain(new LocatorStep("label", text, Exact: exact));
@@ -315,6 +341,7 @@ public sealed partial class Locator : ILocatorScope
                 Modifiers = click?.Modifiers ?? KeyModifiers.None,
                 Position = click?.Position,
                 Trial = click?.Trial ?? false,
+                Delay = click?.Delay ?? 0,
             },
             cancellationToken);
     }
@@ -474,6 +501,35 @@ public sealed partial class Locator : ILocatorScope
             await el.CallAsync(function, ct, arguments).ConfigureAwait(false);
             return Attempt<bool>.Done(true);
         }, cancellationToken);
+
+    /// <summary>The accessible description the browser computes for the element (from aria-describedby, title, and so on).</summary>
+    public Task<string?> AccessibleDescriptionAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
+        ReadValueAsync("get accessible description", timeout,
+            async (el, ct) => (await AccessibilityInspector.DescribeElementAsync(el.Scope.Session, el.ObjectId, ct).ConfigureAwait(false)).Description, cancellationToken);
+
+    /// <summary>The message that aria-errormessage points to, while the element is marked aria-invalid. Empty otherwise.</summary>
+    public Task<string?> AccessibleErrorMessageAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
+        ReadValueAsync("get accessible error message", timeout, (el, ct) => el.CallValueAsync<string>(
+            "function(){ return window.__webwright.errorMessage(this); }", ct), cancellationToken);
+
+    /// <summary>
+    /// The ARIA snapshot of the element: one line per accessible node, with its role, name and states, children indented.
+    /// Use it to assert structure with <see cref="LocatorAssertions.ToMatchAriaSnapshotAsync"/>.
+    /// </summary>
+    public Task<string> AriaSnapshotAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
+        PerformAsync("aria snapshot", timeout, null, async (el, ct) =>
+        {
+            var nodes = await el.CallValueAsync<List<AriaNode>>("function(){ return window.__webwright.ariaSnapshot(this); }", ct).ConfigureAwait(false);
+            return Attempt<string>.Done(AriaSnapshot.Format(nodes ?? new List<AriaNode>()));
+        }, cancellationToken);
+
+    /// <summary>The ARIA tree of the single matching element, or null when nothing matches. Does not wait.</summary>
+    internal async Task<IReadOnlyList<AriaNode>?> AriaTreeOrNullAsync(CancellationToken cancellationToken)
+    {
+        var (found, nodes) = await ReadAsync(
+            (el, ct) => el.CallValueAsync<List<AriaNode>>("function(){ return window.__webwright.ariaSnapshot(this); }", ct), cancellationToken).ConfigureAwait(false);
+        return found ? nodes ?? new List<AriaNode>() : null;
+    }
 
     /// <summary>The accessible role the browser computes for the element (e.g. "button"), exact rather than approximated.</summary>
     public Task<string?> AccessibleRoleAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
@@ -832,7 +888,7 @@ public sealed partial class Locator : ILocatorScope
             var (count, handle) = await ResolveAsync(token).ConfigureAwait(false);
             if (count == 0)
             {
-                return Attempt<T>.Pending("element(s) not found");
+                return await BlockedAsync<T>("element(s) not found", token).ConfigureAwait(false);
             }
 
             // Kept only when the handle itself is the result.
@@ -855,11 +911,12 @@ public sealed partial class Locator : ILocatorScope
                 var reason = readiness(state);
                 if (reason is not null)
                 {
-                    return Attempt<T>.Pending(reason);
+                    return await BlockedAsync<T>(reason, token).ConfigureAwait(false);
                 }
             }
 
-            return await perform(handle!, token).ConfigureAwait(false);
+            var attempt = await perform(handle!, token).ConfigureAwait(false);
+            return attempt.IsDone ? attempt : await BlockedAsync<T>(attempt.State, token).ConfigureAwait(false);
         }, ct), timeout ?? Page.DefaultTimeout, $"{action} {this}", cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (entry is not null)
@@ -877,6 +934,12 @@ public sealed partial class Locator : ILocatorScope
             }
         }
     }
+
+    // An attempt that cannot proceed gives the locator handlers a chance to clear the way, such as a cookie banner.
+    private async Task<Attempt<T>> BlockedAsync<T>(string reason, CancellationToken cancellationToken) =>
+        await Page.RunLocatorHandlersAsync(cancellationToken).ConfigureAwait(false)
+            ? Attempt<T>.Pending("a locator handler ran")
+            : Attempt<T>.Pending(reason);
 
     private const string Redacted = "***";
 

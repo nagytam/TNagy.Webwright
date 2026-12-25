@@ -413,6 +413,79 @@ public sealed class LocatorAssertions
             "function(){ return window.__webwright.viewportRatio(this); }",
             (double visible) => visible > 0 && visible >= ratio - 1e-6);
 
+    /// <summary>The element has this accessible role, as the browser computes it (e.g. "button").</summary>
+    public Task ToHaveRoleAsync(string expected, double? timeout = null, CancellationToken cancellationToken = default) =>
+        VerifyText($"toHaveRole(\"{expected}\")", timeout, Described(d => d.Role), actual => actual == expected, cancellationToken);
+
+    /// <summary>The element's accessible name equals the text.</summary>
+    public Task ToHaveAccessibleNameAsync(string expected, double? timeout = null, CancellationToken cancellationToken = default) =>
+        VerifyText($"toHaveAccessibleName(\"{expected}\")", timeout, Described(d => d.Name), actual => actual == expected, cancellationToken);
+
+    /// <summary>The element's accessible name matches the expression.</summary>
+    public Task ToHaveAccessibleNameAsync(Regex expected, double? timeout = null, CancellationToken cancellationToken = default) =>
+        VerifyText($"toHaveAccessibleName({expected})", timeout, Described(d => d.Name), expected.IsMatch, cancellationToken);
+
+    /// <summary>The element's accessible description equals the text.</summary>
+    public Task ToHaveAccessibleDescriptionAsync(string expected, double? timeout = null, CancellationToken cancellationToken = default) =>
+        VerifyText($"toHaveAccessibleDescription(\"{expected}\")", timeout, Described(d => d.Description), actual => actual == expected, cancellationToken);
+
+    /// <summary>The element's accessible description matches the expression.</summary>
+    public Task ToHaveAccessibleDescriptionAsync(Regex expected, double? timeout = null, CancellationToken cancellationToken = default) =>
+        VerifyText($"toHaveAccessibleDescription({expected})", timeout, Described(d => d.Description), expected.IsMatch, cancellationToken);
+
+    /// <summary>The message that aria-errormessage points to equals the text. An element that is not invalid has none.</summary>
+    public Task ToHaveAccessibleErrorMessageAsync(string expected, double? timeout = null, CancellationToken cancellationToken = default) =>
+        VerifyText($"toHaveAccessibleErrorMessage(\"{expected}\")", timeout, ErrorMessage, actual => actual == expected, cancellationToken);
+
+    /// <summary>The message that aria-errormessage points to matches the expression.</summary>
+    public Task ToHaveAccessibleErrorMessageAsync(Regex expected, double? timeout = null, CancellationToken cancellationToken = default) =>
+        VerifyText($"toHaveAccessibleErrorMessage({expected})", timeout, ErrorMessage, expected.IsMatch, cancellationToken);
+
+    /// <summary>
+    /// The ARIA snapshot of the element matches the template, in the format of <see cref="Locator.AriaSnapshotAsync"/>.
+    /// The template may leave out nodes, and its names may be <c>/regex/</c>.
+    /// </summary>
+    public Task ToMatchAriaSnapshotAsync(string template, double? timeout = null, CancellationToken cancellationToken = default)
+    {
+        var expected = Internal.AriaSnapshot.Parse(template);
+        return Verify($"toMatchAriaSnapshot({template.Replace('\n', ' ')})", timeout, async ct =>
+        {
+            var actual = await _locator.AriaTreeOrNullAsync(ct).ConfigureAwait(false);
+            if (actual is null)
+            {
+                return (null, "element not found");
+            }
+
+            return (Internal.AriaSnapshot.Matches(expected, actual), Internal.AriaSnapshot.Format(actual));
+        }, cancellationToken);
+    }
+
+    // Reads a value the browser computes for the element, from its accessibility description.
+    private static Func<ElementHandle, CancellationToken, Task<string?>> Described(Func<(string? Role, string? Name, string? Description), string?> pick) =>
+        async (el, ct) => pick(await AccessibilityInspector.DescribeElementAsync(el.Scope.Session, el.ObjectId, ct).ConfigureAwait(false));
+
+    private static Task<string?> ErrorMessage(ElementHandle el, CancellationToken ct) =>
+        el.CallValueAsync<string>("function(){ return window.__webwright.errorMessage(this); }", ct);
+
+    // Reads one text of the single matching element and tests it; a missing element never satisfies the assertion.
+    private Task VerifyText(
+        string assertion,
+        double? timeout,
+        Func<ElementHandle, CancellationToken, Task<string?>> read,
+        Func<string, bool> matches,
+        CancellationToken cancellationToken) =>
+        Verify(assertion, timeout, async ct =>
+        {
+            var (found, value) = await _locator.ReadAsync(read, ct).ConfigureAwait(false);
+            if (!found)
+            {
+                return (null, "element not found");
+            }
+
+            var actual = value ?? string.Empty;
+            return (matches(actual), $"\"{actual}\"");
+        }, cancellationToken);
+
     private const string CssFunction = "function(n){ return getComputedStyle(this).getPropertyValue(n); }";
 
     /// <summary>Reads one value from the single matching element and tests it.</summary>
