@@ -39,8 +39,8 @@ public sealed class PopupWorkerEventTests : BrowserTestBase
         Assert.AreSame(popup, await fromContext);
         Assert.AreSame(page, popup.Opener);
         CollectionAssert.AreEqual(new[] { page, popup }, context.Pages.ToArray());
-        Assert.AreEqual(Server.Url("/popup"), popup.Url);
         await popup.WaitForLoadStateAsync();
+        Assert.AreEqual(Server.Url("/popup"), popup.Url);
         Assert.AreEqual($"popup 640 TNagy.Webwright-Test {(hasOpenerInScript ? "true" : "false")}", await popup.TitleAsync());
         await popup.ClickAsync("button");
         await Expect(popup.Locator("button")).ToHaveTextAsync("pressed");
