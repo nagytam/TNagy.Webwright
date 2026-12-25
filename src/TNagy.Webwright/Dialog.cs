@@ -8,13 +8,17 @@ public sealed class Dialog
     private readonly CdpSession _session;
     private int _handled;
 
-    internal Dialog(CdpSession session, string type, string message, string? defaultValue)
+    internal Dialog(CdpSession session, Page page, string type, string message, string? defaultValue)
     {
         _session = session;
+        Page = page;
         Type = type;
         Message = message;
         DefaultValue = defaultValue;
     }
+
+    /// <summary>The page the dialog opened in.</summary>
+    public Page Page { get; }
 
     /// <summary>"alert", "confirm", "prompt" or "beforeunload".</summary>
     public string Type { get; }

@@ -78,6 +78,27 @@ public sealed class Request
     /// <summary>Deserializes a JSON request body.</summary>
     public T? PostDataJson<T>() => PostData is { } data ? JsonSerializer.Deserialize<T>(data, Json.Options) : default;
 
+    /// <summary>The body as bytes, or null when there is none.</summary>
+    public byte[]? PostDataBuffer => PostDataBytes;
+
+    /// <summary>The body parsed as JSON, or null when there is none.</summary>
+    public JsonElement? PostDataJSON() => PostData is { } data ? JsonSerializer.Deserialize<JsonElement>(data, Json.Options) : null;
+
+    /// <summary>The response, if it has already arrived. Does not wait.</summary>
+    public Response? ExistingResponse() => Response;
+
+    /// <summary>The value of a request header, or null when it is not set.</summary>
+    public async Task<string?> HeaderValueAsync(string name, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        var headers = await AllHeadersAsync(cancellationToken).ConfigureAwait(false);
+        return headers.TryGetValue(name, out var value) ? value : null;
+    }
+
+    /// <summary>The request headers as name and value pairs.</summary>
+    public async Task<IReadOnlyList<Header>> HeadersArrayAsync(CancellationToken cancellationToken = default) =>
+        (await AllHeadersAsync(cancellationToken).ConfigureAwait(false)).Select(pair => new Header(pair.Key, pair.Value)).ToArray();
+
     internal string Id { get; }
 
     internal string? FrameId { get; init; }
@@ -159,6 +180,10 @@ public sealed class Response
 
     internal JsonElement? Timing { get; init; }
 
+    internal int? RemotePort { get; init; }
+
+    internal JsonElement? SecurityInfo { get; init; }
+
     internal bool IsRedirect => Status is >= 300 and <= 399 && Status != 304;
 
     /// <summary>Every header received, Set-Cookie included. Waits for the request to end.</summary>
@@ -173,6 +198,54 @@ public sealed class Response
 
     /// <summary>Waits until the body has been received. Returns the network error, or null on success.</summary>
     public Task<string?> FinishedAsync(CancellationToken cancellationToken = default) => Request.WaitForEndAsync(cancellationToken);
+
+    /// <summary>The value of a response header, or null when it is not set. A header sent more than once reports one value.</summary>
+    public async Task<string?> HeaderValueAsync(string name, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        var headers = await AllHeadersAsync(cancellationToken).ConfigureAwait(false);
+        return headers.TryGetValue(name, out var value) ? value : null;
+    }
+
+    /// <summary>The values of a response header. Holds at most one, see <see cref="HeaderValueAsync"/>.</summary>
+    public async Task<IReadOnlyList<string>> HeaderValuesAsync(string name, CancellationToken cancellationToken = default)
+    {
+        var value = await HeaderValueAsync(name, cancellationToken).ConfigureAwait(false);
+        return value is null ? Array.Empty<string>() : new[] { value };
+    }
+
+    /// <summary>The response headers as name and value pairs.</summary>
+    public async Task<IReadOnlyList<Header>> HeadersArrayAsync(CancellationToken cancellationToken = default) =>
+        (await AllHeadersAsync(cancellationToken).ConfigureAwait(false)).Select(pair => new Header(pair.Key, pair.Value)).ToArray();
+
+    /// <summary>The HTTP version the browser reported, such as "HTTP/1.1" or "h2".</summary>
+    public Task<string> HttpVersionAsync(CancellationToken cancellationToken = default) => Task.FromResult(HttpVersion);
+
+    /// <summary>The address of the server, or null when the browser did not report one.</summary>
+    public Task<ServerAddress?> ServerAddrAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<ServerAddress?>(RemoteAddress is { Length: > 0 } ip && RemotePort is { } port ? new ServerAddress(ip, port) : null);
+
+    /// <summary>The TLS details of an HTTPS response, or null when there are none.</summary>
+    public Task<ResponseSecurityDetails?> SecurityDetailsAsync(CancellationToken cancellationToken = default)
+    {
+        if (SecurityInfo is not { ValueKind: JsonValueKind.Object } info)
+        {
+            return Task.FromResult<ResponseSecurityDetails?>(null);
+        }
+
+        return Task.FromResult<ResponseSecurityDetails?>(new ResponseSecurityDetails(
+            Text(info, "issuer"),
+            Text(info, "protocol"),
+            Text(info, "subjectName"),
+            Number(info, "validFrom"),
+            Number(info, "validTo")));
+    }
+
+    private static string Text(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
+
+    private static double Number(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.TryGetDouble(out var number) ? number : 0;
 
     /// <summary>
     /// The decoded body. Text bodies are returned as UTF-8. Chrome discards bodies when the page navigates away,

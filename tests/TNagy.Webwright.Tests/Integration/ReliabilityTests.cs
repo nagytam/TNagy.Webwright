@@ -337,8 +337,8 @@ public class WebSocketAndNetworkWaitTests : BrowserTestBase
             $"(() => {{ window.ws = new WebSocket('{Server.WebSocketUrl("/echo")}'); ws.onopen = () => ws.send('hello'); return 0; }})()"));
         var sent = new ConcurrentQueue<string?>();
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        socket.FrameSent += f => sent.Enqueue(f.Text);
-        socket.Closed += _ => closed.TrySetResult();
+        socket.FrameSent += (_, f) => sent.Enqueue(f.Text);
+        socket.Close += (_, _) => closed.TrySetResult();
 
         var echo = await socket.WaitForFrameAsync(f => !f.Sent);
         await Page.EvaluateAsync<int>("(ws.send(new Uint8Array([1, 2, 3])), 0)");

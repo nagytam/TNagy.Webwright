@@ -197,8 +197,8 @@ public sealed class NetworkEventTests : BrowserTestBase
         var closed = new TaskCompletionSource();
         Page.WebSocket += (_, socket) =>
         {
-            socket.FrameReceived += f => received.Enqueue(f.Text);
-            socket.Closed += _ => closed.TrySetResult();
+            socket.FrameReceived += (_, f) => received.Enqueue(f.Text);
+            socket.Close += (_, _) => closed.TrySetResult();
         };
 
         var webSocket = await Page.RunAndWaitForWebSocketAsync(() => Page.EvaluateAsync<object>($$"""

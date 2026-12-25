@@ -67,7 +67,39 @@ public sealed partial class Locator
                 : Attempt<bool>.Pending("the function returned a falsy value");
         }, cancellationToken);
 
-    /// <summary>Removes the highlights of the page.</summary>
+    /// <summary>Returns this locator. Locators here are not rewritten to CSS, so there is nothing to normalize.</summary>
+    public Task<Locator> NormalizeAsync(CancellationToken cancellationToken = default) => Task.FromResult(this);
+
+    /// <summary>Outlines the first element of the locator until the returned object is disposed.</summary>
+    public async Task<IAsyncDisposable> HighlightAsync(CancellationToken cancellationToken = default)
+    {
+        await using (var element = await ElementHandleAsync(null, cancellationToken).ConfigureAwait(false))
+        {
+            await Page.Session.SendAsync("DOM.enable", null, cancellationToken).ConfigureAwait(false);
+            await Page.Session.SendAsync("Overlay.enable", null, cancellationToken).ConfigureAwait(false);
+            await Page.Session.SendAsync(
+                "Overlay.highlightNode",
+                new
+                {
+                    highlightConfig = new
+                    {
+                        contentColor = new { r = 111, g = 168, b = 220, a = 0.66 },
+                        borderColor = new { r = 255, g = 0, b = 0, a = 0.5 },
+                    },
+                    objectId = element.ObjectId,
+                },
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        return new HighlightScope(Page);
+    }
+
+    private sealed class HighlightScope(Page page) : IAsyncDisposable
+    {
+        public ValueTask DisposeAsync() => new(page.HideHighlightAsync());
+    }
+
+    /// <summary>Removes the highlights of the page.
     public Task HideHighlightAsync(CancellationToken cancellationToken = default) => Page.HideHighlightAsync(cancellationToken);
 
     // Helpers for the query and evaluation methods of Page and Frame.

@@ -410,6 +410,8 @@ internal sealed class NetworkManager
         FromServiceWorker = data.TryGetProperty("fromServiceWorker", out var worker) && worker.GetBoolean(),
         FromCache = data.TryGetProperty("fromDiskCache", out var disk) && disk.GetBoolean(),
         Timing = data.TryGetProperty("timing", out var timing) ? timing : null,
+        RemotePort = data.TryGetProperty("remotePort", out var port) && port.TryGetInt32(out var portNumber) ? portNumber : null,
+        SecurityInfo = data.TryGetProperty("securityDetails", out var security) ? security : null,
     };
 
     private void SetResponse(Request request, Response response)
@@ -597,7 +599,7 @@ internal sealed class NetworkManager
         switch (method)
         {
             case "Network.webSocketClosed":
-                socket.Close();
+                socket.MarkClosed();
                 break;
             case "Network.webSocketFrameError":
                 socket.Fail(parameters.GetProperty("errorMessage").GetString() ?? string.Empty);

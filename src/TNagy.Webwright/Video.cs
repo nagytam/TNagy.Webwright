@@ -36,7 +36,14 @@ public sealed class Video
     // The browser sends frames as it draws, so a page closed at once may have none.
     internal Task FirstFrame => _firstFrame.Task;
 
-    /// <summary>Waits for the page to close, then copies the recording.</summary>
+    /// <summary>Waits for the page to close, then returns where the recording is written.</summary>
+    public async Task<string> PathAsync(CancellationToken cancellationToken = default)
+    {
+        await CompletedAsync(cancellationToken).ConfigureAwait(false);
+        return Path;
+    }
+
+    /// <summary>Waits for the page to close, then copies the recording.
     public async Task SaveAsAsync(string path, CancellationToken cancellationToken = default)
     {
         await CompletedAsync(cancellationToken).ConfigureAwait(false);

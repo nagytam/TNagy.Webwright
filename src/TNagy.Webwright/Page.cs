@@ -773,6 +773,7 @@ public sealed partial class Page : ILocatorScope, IPage
             {
                 var dialog = new Dialog(
                     session,
+                    this,
                     parameters.GetProperty("type").GetString() ?? "alert",
                     parameters.GetProperty("message").GetString() ?? string.Empty,
                     parameters.TryGetProperty("defaultPrompt", out var prompt) ? prompt.GetString() : null);

@@ -378,7 +378,8 @@ page.Dialog += async (_, dialog) => await dialog.AcceptAsync();
 | `Crashed` | `Crash` |
 | `WorkerCreated` | `Worker` |
 
-`WebSocket` and `RouteHandlerFailed` keep one-argument handlers. The request, response, page, download,
+`RouteHandlerFailed` keeps a one-argument handler. A `WebSocket` raises `Close`, `FrameSent`, `FrameReceived` and
+`SocketError` with the sender, as Playwright does, so `socket.Closed` is now `socket.Close`. The request, response, page, download,
 service worker, close, console, dialog, page close, page load, web error and frame events of `BrowserContext`, and
 `Browser.Disconnected`, take the sender as in
 Playwright: `context.Request += (_, request) => …`. The context's `ServiceWorkerCreated` is now `ServiceWorker`. A `Worker` raises `Close` and `Console`, which take the worker as sender, instead of `Closed` and
@@ -413,6 +414,16 @@ Other changes:
   CSS only, not the locator syntax.
 - New on `Frame`: the selector shortcuts of `Page` (clicks, fills, checks, `Get*`, `Is*`, `SetInputFilesAsync`,
   `DragAndDropAsync`, `WaitForSelectorAsync`) and the element queries.
+- New on `Video`: `PathAsync`, which waits for the page to close.
+- New on `BrowserContext.Tracing`: `StartChunkAsync`, `StopChunkAsync`, `StartHarAsync` and `StopHarAsync`. A chunk is a
+  whole recording here, so `StartChunkAsync` throws while one is running.
+- New on `WebSocket`: `WaitForFrameSentAsync`, `WaitForFrameReceivedAsync` and their `RunAndWait` forms. A wait also
+  returns a frame that arrived before it started, as `WaitForFrameAsync` already did.
+- New on `Request` and `Response`: `HeaderValueAsync`, `HeadersArrayAsync` (of the new `Header` record), `ExistingResponse`,
+  `PostDataJSON` and `PostDataBuffer`. `Response` also has `HeaderValuesAsync`, `HttpVersionAsync`, `ServerAddrAsync`
+  and `SecurityDetailsAsync`.
+- New on `Dialog`: `Page`, the page the dialog opened in.
+- New on `Locator`: `NormalizeAsync` and `HighlightAsync`, which outlines the element until the returned object is disposed.
 - New events on `BrowserContext`: `Dialog`, `PageClose`, `PageLoad`, `WebError`, `FrameAttached`, `FrameDetached` and
   `FrameNavigated`. `WebError` is a new class with the `Page` and the `Error`, which is the string form of the page
   error. `Dialog` takes dialogs in place of the page, so a dialog with no handler anywhere is still dismissed.
@@ -522,10 +533,14 @@ pages opened later. Messages the page sends before `OnMessage` is set are kept a
   `Mouse` calls, and `Keyboard.PressAsync` and `TypeAsync` take a `delayMs` parameter instead of options.
 - Frames have no navigation (`GotoAsync`, `SetContentAsync`, `WaitForNavigationAsync`) and no `FrameElementAsync`. Use
   the page for navigation.
-- Not implemented from Playwright's surface: `Locator.HighlightAsync`, `Locator.NormalizeAsync`, `Locator.DropAsync`,
-  `Locator.AriaSnapshotJSONAsync`, `ElementHandle.WaitForElementStateAsync`, `ElementHandle.WaitForSelectorAsync`,
-  `Page.Screencast`, `Page.GetByRef`, `Page.Webmcp`, `BackgroundPage` and `BackgroundPages`, and the
-  `JsonElement` overloads of the evaluate methods.
+- Not implemented from Playwright's surface: `Locator.DropAsync`, `Locator.AriaSnapshotJSONAsync`,
+  `ElementHandle.WaitForElementStateAsync`, `ElementHandle.WaitForSelectorAsync`, `Page.Screencast`, `Page.GetByRef`,
+  `Page.Webmcp`, `BackgroundPage` and `BackgroundPages`, `Tracing.GroupAsync` and `GroupEndAsync`, `Request.SizesAsync`,
+  `Request.Timing`, and the `JsonElement` overloads of the evaluate methods.
+- Differences in shape: `BrowserContext.Tracing.StartAsync` returns `Task`, not a disposable. `Locator.NormalizeAsync`
+  returns the same locator, since locators are not rewritten to CSS. `Response.HeaderValuesAsync` holds at most one
+  value, because a header sent more than once keeps its last value. `SecurityDetailsAsync` gives the issuer, protocol,
+  subject and validity only.
 - Element queries inside an `ElementHandle` take CSS; the page's `QuerySelectorAsync` takes the locator syntax.
 - The interfaces do not yet declare the new `Page` waits and shortcuts; they are on the class only.
 - Aria snapshots list elements with their role, name and states only. Text that is not a name is not included,
