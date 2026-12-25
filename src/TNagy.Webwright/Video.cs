@@ -18,16 +18,16 @@ public sealed class Video
     private readonly TaskCompletionSource _firstFrame = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Exception? _failure;
     private int _closing;
-    private readonly (int Width, int Height) _minimumFrame;
+    private readonly (int Width, int Height) _expectedFrame;
 
-    // expected: the size the frames should have. The browser can send a few much smaller frames before the page is
-    // laid out, and the file takes its size from the first frame, so those are skipped.
+    // expected: the size the frames should have. The browser can send frames smaller than that before the page is
+    // laid out, in one dimension or both, and the file takes its size from the first frame, so those are skipped.
     internal Video(string directory, (int Width, int Height)? expected = null)
     {
         Directory.CreateDirectory(directory);
         Path = System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, Guid.NewGuid().ToString("N") + ".avi"));
         _writer = new AviWriter(Path, FramesPerSecond);
-        _minimumFrame = expected is { } size ? (size.Width / 2, size.Height / 2) : (0, 0);
+        _expectedFrame = expected ?? (0, 0);
     }
 
     /// <summary>Where the recording is written.</summary>
@@ -53,10 +53,10 @@ public sealed class Video
 
     internal void AddFrame(byte[] jpeg)
     {
-        if (_minimumFrame.Width > 0)
+        if (_expectedFrame.Width > 0 && _expectedFrame.Height > 0)
         {
             var (width, height) = AviWriter.JpegSize(jpeg);
-            if (width > 0 && height > 0 && width < _minimumFrame.Width && height < _minimumFrame.Height)
+            if (width > 0 && height > 0 && (width < _expectedFrame.Width || height < _expectedFrame.Height))
             {
                 return;
             }
