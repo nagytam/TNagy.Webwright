@@ -167,7 +167,7 @@ public class CdpConnectionTests
         _connection.Closed += () => Interlocked.Increment(ref count);
 
         _transport.Close();
-        await Task.Delay(100);
+        await Eventually.UntilAsync(() => Volatile.Read(ref count) > 0, "the connection to report it closed");
         await _connection.DisposeAsync();
         _connection = new CdpConnection(new FakeTransport());
 
@@ -178,7 +178,18 @@ public class CdpConnectionTests
     public async Task SendAsync_ThrowsTargetClosed_AfterConnectionIsClosed()
     {
         _transport.Close();
-        await Task.Delay(100);
+        await Eventually.UntilAsync(async () =>
+        {
+            try
+            {
+                await _connection.SendAsync("Browser.getVersion", null, null);
+                return false;
+            }
+            catch (TargetClosedException)
+            {
+                return true;
+            }
+        }, "sends to fail with TargetClosed");
 
         await Assert.ThrowsAsync<TargetClosedException>(async () =>
             await _connection.SendAsync("Browser.getVersion", null, null));

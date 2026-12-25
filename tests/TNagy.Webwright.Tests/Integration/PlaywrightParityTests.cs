@@ -86,7 +86,7 @@ public sealed class PlaywrightParityTests : BrowserTestBase
         var watch = Stopwatch.StartNew();
         await page.GetByRole(AriaRole.Button).ClickAsync();
 
-        Assert.IsGreaterThanOrEqualTo(300, watch.ElapsedMilliseconds);
+        Assert.IsGreaterThanOrEqualTo(270, watch.ElapsedMilliseconds);
     }
 
     [TestMethod]

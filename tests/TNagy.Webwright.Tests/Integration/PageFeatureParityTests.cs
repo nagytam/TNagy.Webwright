@@ -98,7 +98,9 @@ public sealed class PageFeatureParityTests : BrowserTestBase
         await Page.GotoAsync(Server.Url("/history"));
         await Page.RunAndWaitForConsoleMessageAsync(() => Page.EvaluateAsync<object>("console.log('kept')"), m => m.Text == "kept");
         await Page.EvaluateAsync<object>("setTimeout(() => { throw new Error('kept error') })");
-        await Task.Delay(300);
+        await Eventually.UntilAsync(
+            async () => (await Page.PageErrorsAsync()).Any(e => e.Contains("kept error", StringComparison.Ordinal)),
+            "the page error to be recorded");
 
         Assert.IsTrue((await Page.ConsoleMessagesAsync()).Any(m => m.Text == "kept"));
         Assert.IsTrue((await Page.PageErrorsAsync()).Any(e => e.Contains("kept error", StringComparison.Ordinal)));

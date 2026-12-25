@@ -326,7 +326,7 @@ public sealed class RoutingTests : BrowserTestBase
         Assert.AreEqual("failed", await FetchAsync(Url("/blocked")));
         var request = await failed;
         await request.ResponseAsync();
-        await Task.Delay(100);
+        await Eventually.UntilAsync(() => request.Failure is not null, "the blocked request to fail");
         StringAssert.StartsWith(request.Failure, "net::ERR_BLOCKED_BY_CLIENT");
         await Assert.ThrowsExactlyAsync<NavigationException>(() => Page.GotoAsync(Url("/blocked")));
         Assert.AreEqual(0, Hits("/blocked"));
