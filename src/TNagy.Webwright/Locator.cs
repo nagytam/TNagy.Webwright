@@ -10,7 +10,7 @@ namespace TNagy.Webwright;
 /// auto-wait until the element is attached, visible, enabled and receiving pointer events.
 /// Actions are strict: they fail if the locator matches more than one element. Use <see cref="First"/>, <see cref="Nth"/> or <see cref="Filter"/> to narrow it.
 /// </summary>
-public sealed partial class Locator : ILocatorScope
+public sealed partial class Locator : ILocatorScope, ILocator
 {
     private readonly IReadOnlyList<LocatorStep> _steps;
     private readonly Frame? _frame; // Where resolution starts; null for the main frame.

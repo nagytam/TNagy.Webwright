@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace TNagy.Webwright;
 
 /// <summary>A browser tab. Navigate it, query it with <see cref="Locator(string)"/>, and drive it with the keyboard and mouse.</summary>
-public sealed partial class Page : ILocatorScope
+public sealed partial class Page : ILocatorScope, IPage
 {
     private readonly object _sync = new();
     // Delivers the page's events one at a time and in the order the browser reported them.

@@ -5,7 +5,7 @@ using TNagy.Webwright.Internal.Cdp;
 namespace TNagy.Webwright;
 
 /// <summary>Launches Chromium-family browsers. Obtained from <see cref="Playwright.Chromium"/>.</summary>
-public sealed class BrowserType
+public sealed partial class BrowserType : IBrowserType
 {
     private readonly Playwright _owner;
 

@@ -4,7 +4,7 @@ using TNagy.Webwright.Internal.Cdp;
 namespace TNagy.Webwright;
 
 /// <summary>Sends mouse input at viewport coordinates.</summary>
-public sealed class Mouse
+public sealed class Mouse : IMouse
 {
     private readonly Page _page;
     private double _x;
