@@ -24,6 +24,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 11.0.x
+      # The runner's Edge ships a sandbox helper that is not setuid root, so Edge aborts instead of starting.
+      - name: Set up the Edge sandbox helper
+        if: runner.os == 'Linux'
+        run: |
+          sudo chown root:root /opt/microsoft/msedge/msedge-sandbox
+          sudo chmod 4755 /opt/microsoft/msedge/msedge-sandbox
       - run: dotnet build TNagy.Webwright.slnx --configuration Release
       - run: dotnet test tests/TNagy.Webwright.Tests/TNagy.Webwright.Tests.csproj --configuration Release --no-build --logger trx --results-directory TestResults
       - run: dotnet pack src/TNagy.Webwright.MSTest/TNagy.Webwright.MSTest.csproj --configuration Release

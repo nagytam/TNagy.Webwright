@@ -120,7 +120,8 @@ public sealed class PopupWorkerEventTests : BrowserTestBase
 
         _ = Page.Session.SendAsync("Page.crash");
 
-        Assert.AreSame(Page, await crashed.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+        // Linux reports the crash only once the renderer's dump is written, which is slow on a busy machine.
+        Assert.AreSame(Page, await crashed.Task.WaitAsync(TimeSpan.FromSeconds(60)));
         Assert.IsTrue(Page.IsCrashed);
         var error = await Assert.ThrowsExactlyAsync<TargetClosedException>(() => pending.WaitAsync(TimeSpan.FromSeconds(10)));
         StringAssert.Contains(error.Message, "crashed");
