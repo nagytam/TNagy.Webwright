@@ -39,6 +39,8 @@ public sealed class PopupWorkerEventTests : BrowserTestBase
         Assert.AreSame(popup, await fromContext);
         Assert.AreSame(page, popup.Opener);
         CollectionAssert.AreEqual(new[] { page, popup }, context.Pages.ToArray());
+        // The load state can already be reached on about:blank before the popup navigates, so wait for the URL itself.
+        await popup.WaitForUrlAsync(Server.Url("/popup"));
         await popup.WaitForLoadStateAsync();
         Assert.AreEqual(Server.Url("/popup"), popup.Url);
         Assert.AreEqual($"popup 640 TNagy.Webwright-Test {(hasOpenerInScript ? "true" : "false")}", await popup.TitleAsync());
