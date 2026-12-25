@@ -53,7 +53,7 @@ jobs:
     needs: pack
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: nuget
+    environment: production
     permissions:
       id-token: write
       contents: read
