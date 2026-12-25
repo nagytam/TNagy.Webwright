@@ -138,9 +138,15 @@ public sealed class PopupWorkerEventTests : BrowserTestBase
                 seen = events.Distinct().ToArray();
             }
 
+            // A renderer that has crashed cannot answer, so this tells whether the page is still alive.
+            var probe = await Page.Session.SendAsync("Runtime.evaluate", new { expression = "1" })
+                .WaitAsync(TimeSpan.FromSeconds(3))
+                .ContinueWith(t => t.IsCompletedSuccessfully ? "answered" : "no answer", TaskScheduler.Default);
+
             Assert.Fail($"No crash event. Page.crash: {crash.Status} {crash.Exception?.InnerException?.Message}; "
                 + $"pending evaluation: {pending.Status} {pending.Exception?.InnerException?.Message}; browser {Browser.Version}; "
-                + $"page closed: {Page.IsClosed}; events seen: {string.Join(", ", seen)}.");
+                + $"page closed: {Page.IsClosed}; events seen: {string.Join(", ", seen)}; "
+                + $"renderer probe: {probe}.");
         }
 
         Assert.AreSame(Page, await crashed.Task);
