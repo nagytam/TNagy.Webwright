@@ -105,4 +105,16 @@ public interface IPage
 
     /// <summary>Evaluates a JavaScript function with an argument in the page and returns its JSON value.</summary>
     Task<System.Text.Json.JsonElement?> EvaluateAsync(string expression, object? arg, CancellationToken cancellationToken = default);
+
+    /// <summary>Mocks WebSockets this page opens whose URL matches the glob.</summary>
+    Task RouteWebSocketAsync(string urlGlob, Action<WebSocketRoute> handler, CancellationToken cancellationToken = default);
+
+    /// <summary>Mocks WebSockets this page opens whose URL matches the pattern.</summary>
+    Task RouteWebSocketAsync(System.Text.RegularExpressions.Regex url, Action<WebSocketRoute> handler, CancellationToken cancellationToken = default);
+
+    /// <summary>Raised for each console call the page makes, such as console.log.</summary>
+    event EventHandler<ConsoleMessage>? Console;
+
+    /// <summary>Raised for exceptions the page's scripts did not catch.</summary>
+    event EventHandler<PageError>? PageError;
 }

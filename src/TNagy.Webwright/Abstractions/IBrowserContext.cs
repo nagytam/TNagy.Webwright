@@ -38,4 +38,16 @@ public interface IBrowserContext : IAsyncDisposable
 
     /// <summary>Closes the context and its pages.</summary>
     Task CloseAsync();
+
+    /// <summary>Routes requests from any page of the context whose URL matches the glob.</summary>
+    Task RouteAsync(string urlGlob, Func<Route, Task> handler, RouteOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Routes requests from any page of the context whose URL matches the pattern.</summary>
+    Task RouteAsync(System.Text.RegularExpressions.Regex url, Func<Route, Task> handler, RouteOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Mocks WebSockets any page of the context opens whose URL matches the glob, including pages opened later.</summary>
+    Task RouteWebSocketAsync(string urlGlob, Action<WebSocketRoute> handler, CancellationToken cancellationToken = default);
+
+    /// <summary>Mocks WebSockets any page of the context opens whose URL matches the pattern, including pages opened later.</summary>
+    Task RouteWebSocketAsync(System.Text.RegularExpressions.Regex url, Action<WebSocketRoute> handler, CancellationToken cancellationToken = default);
 }

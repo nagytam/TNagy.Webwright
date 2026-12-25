@@ -35,4 +35,13 @@ public sealed partial class Locator
     ILocator ILocator.GetByRole(AriaRole role, GetByRoleOptions? options) => GetByRole(role, options);
 
     ILocator ILocator.GetByLabel(string text, GetByLabelOptions options) => GetByLabel(text, options);
+
+    Task<IReadOnlyList<string>> ILocator.SelectOptionAsync(SelectOptionValue option, ActionOptions? options, CancellationToken cancellationToken) =>
+        SelectOptionAsync(option, options, cancellationToken);
+
+    Task<System.Text.Json.JsonElement?> ILocator.EvaluateAsync(string functionDeclaration, CancellationToken cancellationToken) =>
+        EvaluateAsync(functionDeclaration, cancellationToken);
+
+    Task<System.Text.Json.JsonElement?> ILocator.EvaluateAsync(string functionDeclaration, object? arg, double? timeout, CancellationToken cancellationToken) =>
+        EvaluateAsync(functionDeclaration, arg, timeout, cancellationToken);
 }

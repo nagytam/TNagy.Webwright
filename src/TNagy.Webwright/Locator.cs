@@ -633,15 +633,18 @@ public sealed partial class Locator : ILocatorScope, ILocator
     }
 
     /// <summary>Selects options of a select element by value or label. Returns the selected values.</summary>
-    public Task<IReadOnlyList<string>> SelectOptionAsync(string[] values, ActionOptions? options = null, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<string>> SelectOptionAsync(string[] values, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
+        SelectOptionsWithCriteriaAsync(values, string.Join(", ", values), options, cancellationToken);
+
+    private Task<IReadOnlyList<string>> SelectOptionsWithCriteriaAsync(object[] criteria, string traced, ActionOptions? options, CancellationToken cancellationToken)
     {
         options ??= new ActionOptions();
         return PerformAsync("select option", options.Timeout, options.Force ? null : EnabledReadiness, async (el, ct) =>
         {
-            var result = await el.CallAsync("function(v){ return window.__webwright.selectOptions(this, v); }", ct, (object?)values).ConfigureAwait(false);
+            var result = await el.CallAsync("function(v){ return window.__webwright.selectOptions(this, v); }", ct, (object?)criteria).ConfigureAwait(false);
             var selected = result.GetProperty("value").Deserialize<List<string>>(Json.Options) ?? new List<string>();
             return Attempt<IReadOnlyList<string>>.Done(selected);
-        }, cancellationToken, tracedValue: string.Join(", ", values));
+        }, cancellationToken, tracedValue: traced);
     }
 
     /// <summary>Scrolls until the element is in the viewport.</summary>
