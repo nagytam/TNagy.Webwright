@@ -620,12 +620,17 @@ internal static class PageScript
     requestAnimationFrame(() => { clearTimeout(timer); done(); });
   });
 
+  // A finite animation that is still running means the element is moving, even when its box did not change between
+  // two frames (a slow frame can show the same position twice at the start of a slide). Endless animations are ignored.
+  const animating = (el) => typeof el.getAnimations === "function" && el.getAnimations({ subtree: true }).some((a) =>
+    (a.playState === "running" || a.playState === "pending") && a.effect.getComputedTiming().endTime !== Infinity);
+
   const isStable = async (el) => {
     const read = () => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); };
     await nextFrame();
     const before = read();
     await nextFrame();
-    return el.isConnected && before === read();
+    return el.isConnected && before === read() && !animating(el);
   };
 
   // The deepest element at a viewport point, looking into shadow roots.
