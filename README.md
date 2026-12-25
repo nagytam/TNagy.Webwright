@@ -224,6 +224,24 @@ and `ILocator`, so code can be typed to the interfaces, with these limits:
 - The interfaces cannot be mixed with other implementations: passing a test fake to `And`, `Or`, `DragToAsync`,
   `AddLocatorHandlerAsync` or `Expect` throws an `ArgumentException`.
 
+## Advantages over Playwright
+
+- **No Node.js driver.** The library talks to the browser over CDP from C#. Playwright for .NET starts a bundled
+  Node.js driver process, which adds about 155 MB per build output and a slower first launch.
+- **Smaller package.** `TNagy.Webwright.dll` is about 1.8 MB. `Microsoft.Playwright` is about 2.4 MB, plus the driver
+  package (231 MB `.nupkg`, 688 MB extracted for all platforms).
+- **No bundled browser cache.** Webwright uses a Chrome you already have, or downloads Chrome for Testing only when
+  you ask it to. Playwright keeps its own browser downloads (about 593 MB here: Chromium, headless shell, ffmpeg).
+- **Faster cold start.** The first launch took about 0.6 s, against about 4.0 s for Playwright, which mostly
+  starts the Node driver.
+- **Same speed once warm.** With the same browser binary, launch, page creation, actions and close take about the
+  same time in both libraries (about 780 ms and 800 ms per run). The library adds no measurable overhead.
+- **Memory follows the browser.** With the same browser binary, both libraries peak at about 200 MB.
+
+These numbers come from one Apple M5 Mac (macOS 27), six headless iterations of a local page, and a Playwright
+.NET 1.66.1 comparison. Browser choice still matters more than the library: Playwright's default headless shell
+is smaller than a full installed Chrome, so Webwright with the same default browser would use more memory.
+
 ## Migrating from Playwright for .NET
 
 ### Before you start
@@ -297,12 +315,17 @@ listed in step 4.
 | `ViewportSize.NoViewport` | `null` |
 | `Position = new() { X = 1, Y = 2 }` | `Position = new(1, 2)` |
 | `Modifiers = new[] { KeyboardModifier.Shift }` | `Modifiers = KeyModifiers.Shift` (combine with `\|`) |
-| `WaitForURLAsync` | `WaitForUrlAsync` |
+| `WaitForURLAsync(...)` | `WaitForUrlAsync(...)`. This is a deliberate difference from Playwright's name, kept for consistency with the other .NET method names here. Same arguments: string, `Regex` or predicate. |
+| `SetExtraHTTPHeadersAsync(...)` on a page or context | `SetExtraHttpHeadersAsync(...)`. This is a deliberate difference from Playwright's name, kept for the same reason. |
 | `Keyboard.PressAsync(key, new() { Delay = 100 })` | `Keyboard.PressAsync(key, delayMs: 100)` |
 | `Keyboard.TypeAsync(text, new() { Delay = 100 })` | `Keyboard.TypeAsync(text, delayMs: 100)` |
 | `Mouse.MoveAsync(x, y, new() { Steps = 5 })` | `Mouse.MoveAsync(x, y, steps: 5)` |
 | `Tracing.StopAsync(new() { Path = "t.zip" })` | `Tracing.StopAsync("trace.html")` |
-| `page.APIRequest`, `playwright.APIRequest` | `ApiRequest` (on `BrowserContext` and `Playwright`) |
+| `page.APIRequest`, `playwright.APIRequest`, `context.APIRequest` | `ApiRequest` (on `BrowserContext` and `Playwright`) |
+| `webSocketRoute.CloseAsync(...)` | `Close(...)` |
+| `playwright.Firefox`, `playwright.Webkit`, `browserType.ExecutablePath` | Not available (Chromium only) |
+| `page.RouteFromHARAsync`, `context.RouteFromHARAsync` | Not available: use `Route` with the recorded responses |
+| `page.CancelPickLocatorAsync`, `page.GetByRef`, `frame.WaitForURLAsync` | Not available |
 | `locator.Locator(selector)` on a `Locator` | Works here too, through the `LocatorExtensions.Locator` extension; `Locate(selector)` is the class's own name, and both behave the same |
 
 For example, this Playwright code:
@@ -395,6 +418,8 @@ await otherContext.SetStorageStateAsync("state.json");
 
 Other changes:
 
+- `WaitForUrlAsync` and `SetExtraHttpHeadersAsync` are deliberate differences: Playwright's `WaitForURLAsync` and
+  `SetExtraHTTPHeadersAsync` are not provided, so rename those calls.
 - `Playwright.Selectors.RegisterAsync(name, new() { Script = "…" })` registers a custom selector engine, used as
   `name=body` in locators (chained with `>>` like the built-in engines). The script must evaluate to an object with a
   `queryAll(root, selector)` or `query(root, selector)` function. Registered names cannot be built-in names, and a
@@ -547,6 +572,16 @@ pages opened later. Messages the page sends before `OnMessage` is set are kept a
 - Not implemented from Playwright's surface: `ElementHandle.WaitForElementStateAsync`,
   `ElementHandle.WaitForSelectorAsync`, `Page.GetByRef`, `Request.SizesAsync`, `Request.Timing`, and the `JsonElement`
   overloads of the evaluate methods.
+- Also missing, found by comparing the public API with Microsoft.Playwright 1.66.1: `Page.RouteFromHARAsync` and
+  `BrowserContext.RouteFromHARAsync` (replaying a HAR file), `BrowserContext.SetHTTPCredentialsAsync` (use the
+  `HttpCredentials` context option), `BrowserContext.SetDefaultNavigationTimeout`, `BrowserContext.IsClosed`,
+  `BrowserContext.WaitForConsoleMessageAsync` and its `RunAndWait` form, `BrowserContext.DialogClosed`,
+  `Frame.WaitForURLAsync` (`IFrame` has `WaitForSelectorAsync` but no URL wait), `ConsoleMessage.Args` and
+  `ConsoleMessage.Worker`, `CDPSession.Close` and its `Event`/`AnyEvent` events, `Browser.BrowserType`,
+  `Browser.Context`, `Browser.BindAsync` and `UnbindAsync`, `Cookie.PartitionKey`,
+  `HttpCredentials.Send`, `VirtualCredential.Id` and `PublicKey`, `CancelPickLocatorAsync`, and the `Debugger` API.
+  Code that uses any of these will not compile. The compiler finds them; use the replacement in the table above where
+  there is one, and otherwise keep that part of the code on Playwright.
 - Screencasts deliver JPEG frames and annotations, but `ScreencastStartOptions.Path` throws `NotSupportedException`:
   video files need an encoder for `.webm` or `.mp4`, and `Page.Video` writes AVI.
 - Aria snapshots as JSON (`AriaSnapshotJSONAsync`) cannot use `Boxes` or `AriaSnapshotMode.Ai`; both throw

@@ -501,7 +501,8 @@ public sealed class BrowserUiAndMediaTests : BrowserTestBase
 
         await Page.Animations.SetPausedAsync(animation.Id, true);
         await Page.Animations.SeekAsync(animation.Id, 50000);
-        await Page.WaitForFunctionAsync("getComputedStyle(document.getElementById('box')).marginLeft === '50px'");
+        // The interpolated value can be a fraction of a pixel (49.99px), so compare with a tolerance, not the exact string.
+        await Page.WaitForFunctionAsync("Math.abs(parseFloat(getComputedStyle(document.getElementById('box')).marginLeft) - 50) < 0.5");
 
         await Page.Animations.SetPausedAsync(animation.Id, false);
         await Page.Animations.SetPlaybackRateAsync(1000);

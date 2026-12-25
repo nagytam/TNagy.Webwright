@@ -20,8 +20,10 @@ public sealed class EdgeTests
         }
 
         await using var playwright = await Playwright.CreateAsync();
+        // Hosted Linux runners sometimes take longer than the default 30 s to start Edge (the publish workflow failed
+        // that way on an identical commit that passed in CI), so give the cold start more time.
         await using var browser = await playwright.Chromium.LaunchAsync(
-            new BrowserTypeLaunchOptions { Channel = "msedge" }, TestContext.CancellationToken);
+            new BrowserTypeLaunchOptions { Channel = "msedge", Timeout = 120_000 }, TestContext.CancellationToken);
         var page = await browser.NewPageAsync();
         await page.SetContentAsync("<button onclick=\"this.textContent='clicked'\">go</button>");
         await page.Locator("button").ClickAsync();
