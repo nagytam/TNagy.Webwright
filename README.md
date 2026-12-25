@@ -297,12 +297,17 @@ listed in step 4.
 | `ViewportSize.NoViewport` | `null` |
 | `Position = new() { X = 1, Y = 2 }` | `Position = new(1, 2)` |
 | `Modifiers = new[] { KeyboardModifier.Shift }` | `Modifiers = KeyModifiers.Shift` (combine with `\|`) |
-| `WaitForURLAsync` | `WaitForUrlAsync` |
+| `WaitForURLAsync(...)` | `WaitForUrlAsync(...)`. This is a deliberate difference from Playwright's name, kept for consistency with the other .NET method names here. Same arguments: string, `Regex` or predicate. |
+| `SetExtraHTTPHeadersAsync(...)` on a page or context | `SetExtraHttpHeadersAsync(...)`. This is a deliberate difference from Playwright's name, kept for the same reason. |
 | `Keyboard.PressAsync(key, new() { Delay = 100 })` | `Keyboard.PressAsync(key, delayMs: 100)` |
 | `Keyboard.TypeAsync(text, new() { Delay = 100 })` | `Keyboard.TypeAsync(text, delayMs: 100)` |
 | `Mouse.MoveAsync(x, y, new() { Steps = 5 })` | `Mouse.MoveAsync(x, y, steps: 5)` |
 | `Tracing.StopAsync(new() { Path = "t.zip" })` | `Tracing.StopAsync("trace.html")` |
-| `page.APIRequest`, `playwright.APIRequest` | `ApiRequest` (on `BrowserContext` and `Playwright`) |
+| `page.APIRequest`, `playwright.APIRequest`, `context.APIRequest` | `ApiRequest` (on `BrowserContext` and `Playwright`) |
+| `webSocketRoute.CloseAsync(...)` | `Close(...)` |
+| `playwright.Firefox`, `playwright.Webkit`, `browserType.ExecutablePath` | Not available (Chromium only) |
+| `page.RouteFromHARAsync`, `context.RouteFromHARAsync` | Not available: use `Route` with the recorded responses |
+| `page.CancelPickLocatorAsync`, `page.GetByRef`, `frame.WaitForURLAsync` | Not available |
 | `locator.Locator(selector)` on a `Locator` | Works here too, through the `LocatorExtensions.Locator` extension; `Locate(selector)` is the class's own name, and both behave the same |
 
 For example, this Playwright code:
@@ -395,6 +400,8 @@ await otherContext.SetStorageStateAsync("state.json");
 
 Other changes:
 
+- `WaitForUrlAsync` and `SetExtraHttpHeadersAsync` are deliberate differences: Playwright's `WaitForURLAsync` and
+  `SetExtraHTTPHeadersAsync` are not provided, so rename those calls.
 - `Playwright.Selectors.RegisterAsync(name, new() { Script = "…" })` registers a custom selector engine, used as
   `name=body` in locators (chained with `>>` like the built-in engines). The script must evaluate to an object with a
   `queryAll(root, selector)` or `query(root, selector)` function. Registered names cannot be built-in names, and a
@@ -547,6 +554,16 @@ pages opened later. Messages the page sends before `OnMessage` is set are kept a
 - Not implemented from Playwright's surface: `ElementHandle.WaitForElementStateAsync`,
   `ElementHandle.WaitForSelectorAsync`, `Page.GetByRef`, `Request.SizesAsync`, `Request.Timing`, and the `JsonElement`
   overloads of the evaluate methods.
+- Also missing, found by comparing the public API with Microsoft.Playwright 1.66.1: `Page.RouteFromHARAsync` and
+  `BrowserContext.RouteFromHARAsync` (replaying a HAR file), `BrowserContext.SetHTTPCredentialsAsync` (use the
+  `HttpCredentials` context option), `BrowserContext.SetDefaultNavigationTimeout`, `BrowserContext.IsClosed`,
+  `BrowserContext.WaitForConsoleMessageAsync` and its `RunAndWait` form, `BrowserContext.DialogClosed`,
+  `Frame.WaitForURLAsync` (`IFrame` has `WaitForSelectorAsync` but no URL wait), `ConsoleMessage.Args` and
+  `ConsoleMessage.Worker`, `CDPSession.Close` and its `Event`/`AnyEvent` events, `Browser.BrowserType`,
+  `Browser.Context`, `Browser.BindAsync` and `UnbindAsync`, `Cookie.PartitionKey`,
+  `HttpCredentials.Send`, `VirtualCredential.Id` and `PublicKey`, `CancelPickLocatorAsync`, and the `Debugger` API.
+  Code that uses any of these will not compile. The compiler finds them; use the replacement in the table above where
+  there is one, and otherwise keep that part of the code on Playwright.
 - Screencasts deliver JPEG frames and annotations, but `ScreencastStartOptions.Path` throws `NotSupportedException`:
   video files need an encoder for `.webm` or `.mp4`, and `Page.Video` writes AVI.
 - Aria snapshots as JSON (`AriaSnapshotJSONAsync`) cannot use `Boxes` or `AriaSnapshotMode.Ai`; both throw
