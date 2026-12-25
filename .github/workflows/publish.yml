@@ -1,11 +1,13 @@
 name: Publish NuGet package
 
-# Publishes when a version tag such as v1.2.0 is pushed. Authentication uses NuGet trusted publishing: the job's
-# GitHub OIDC token is exchanged for a short-lived NuGet API key, so no long-lived API key is stored in the repository.
+# Publishes on each push to main and on manual runs. The package version is 0.0.0.<run number>. Authentication uses
+# NuGet trusted publishing: the job's GitHub OIDC token is exchanged for a short-lived NuGet API key, so no long-lived
+# API key is stored in the repository.
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,17 +35,10 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
-      - name: Check the tag is a version
-        id: version
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "Tag '$GITHUB_REF_NAME' is not a version such as v1.2.0." >&2
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Pack
-        run: dotnet pack src/TNagy.Webwright/TNagy.Webwright.csproj --configuration Release -p:Version=${{ steps.version.outputs.version }} -o nupkg
+        env:
+          VERSION: 0.0.0.${{ github.run_number }}
+        run: dotnet pack src/TNagy.Webwright/TNagy.Webwright.csproj --configuration Release -p:Version=$VERSION -o nupkg
       - uses: actions/upload-artifact@v7
         with:
           name: nuget-packages
