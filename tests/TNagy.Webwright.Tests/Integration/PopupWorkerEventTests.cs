@@ -116,14 +116,29 @@ public sealed class PopupWorkerEventTests : BrowserTestBase
     {
         var crashed = new TaskCompletionSource<Page>();
         Page.Crashed += p => crashed.TrySetResult(p);
+        var events = new List<string>();
+        Page.Session.EventReceived += (method, _) =>
+        {
+            lock (events)
+            {
+                events.Add(method);
+            }
+        };
         var pending = Page.EvaluateAsync<int>("new Promise(() => {})");
 
         var crash = Page.Session.SendAsync("Page.crash");
 
         if (await Task.WhenAny(crashed.Task, Task.Delay(TimeSpan.FromSeconds(10))) != crashed.Task)
         {
+            string[] seen;
+            lock (events)
+            {
+                seen = events.Distinct().ToArray();
+            }
+
             Assert.Fail($"No crash event. Page.crash: {crash.Status} {crash.Exception?.InnerException?.Message}; "
-                + $"pending evaluation: {pending.Status} {pending.Exception?.InnerException?.Message}; browser {Browser.Version}.");
+                + $"pending evaluation: {pending.Status} {pending.Exception?.InnerException?.Message}; browser {Browser.Version}; "
+                + $"page closed: {Page.IsClosed}; events seen: {string.Join(", ", seen)}.");
         }
 
         Assert.AreSame(Page, await crashed.Task);
