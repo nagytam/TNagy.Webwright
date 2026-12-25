@@ -4,7 +4,7 @@ using TNagy.Webwright.Internal.Cdp;
 namespace TNagy.Webwright;
 
 /// <summary>A running browser instance. Create isolated <see cref="BrowserContext"/>s from it.</summary>
-public sealed partial class Browser : IAsyncDisposable
+public sealed partial class Browser : IBrowser
 {
     private readonly List<BrowserContext> _contexts = new();
     // Null when connected to a browser that someone else started.

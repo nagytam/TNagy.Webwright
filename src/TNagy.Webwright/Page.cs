@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace TNagy.Webwright;
 
 /// <summary>A browser tab. Navigate it, query it with <see cref="Locator(string)"/>, and drive it with the keyboard and mouse.</summary>
-public sealed partial class Page : ILocatorScope
+public sealed partial class Page : ILocatorScope, IPage
 {
     private readonly object _sync = new();
     // Delivers the page's events one at a time and in the order the browser reported them.
@@ -43,25 +43,25 @@ public sealed partial class Page : ILocatorScope
     }
 
     /// <summary>Raised when the page is closed.</summary>
-    public event Action? Closed;
+    public event EventHandler<Page>? Close;
 
     /// <summary>Raised when a JavaScript dialog opens. If nobody subscribes, dialogs are dismissed automatically.</summary>
-    public event Action<Dialog>? DialogOpened;
+    public event EventHandler<Dialog>? Dialog;
 
     /// <summary>
     /// Raised when the page calls a console method such as console.log. The page's console, error, frame and crash
     /// events are delivered one at a time and in order, off the protocol thread.
     /// </summary>
-    public event Action<ConsoleMessage>? ConsoleMessageReceived;
+    public event EventHandler<ConsoleMessage>? Console;
 
     /// <summary>Raised for exceptions that the page's scripts, including those in its frames, did not catch.</summary>
-    public event Action<PageError>? PageError;
+    public event EventHandler<PageError>? PageError;
 
     /// <summary>Raised when the renderer crashes. The page can only be closed afterwards.</summary>
-    public event Action<Page>? Crashed;
+    public event EventHandler<Page>? Crash;
 
     /// <summary>Raised when the page opens a window or tab, once it has committed its first document.</summary>
-    public event Action<Page>? Popup;
+    public event EventHandler<Page>? Popup;
 
     /// <summary>The context the page belongs to.</summary>
     public BrowserContext Context { get; }
@@ -578,10 +578,10 @@ public sealed partial class Page : ILocatorScope
         PopupWaiter(action, timeout, cancellationToken);
 
     private Task<Page> PopupWaiter(Func<Task>? action, double? timeout, CancellationToken cancellationToken) =>
-        EventWaiter.WaitAsync<Page>(
+        EventWaiter.WaitEventAsync<Page>(
             h => Popup += h, h => Popup -= h, action, timeout ?? DefaultTimeout, "waiting for a popup", cancellationToken);
 
-    internal void RaisePopup(Page popup) => EventWaiter.Raise(Popup, popup);
+    internal void RaisePopup(Page popup) => EventWaiter.RaiseEvent(Popup, this, popup);
 
     // ----- Lifecycle -----
 
@@ -641,7 +641,7 @@ public sealed partial class Page : ILocatorScope
 
         Session.Dispose();
         _ = Video?.FinishAsync();
-        Closed?.Invoke();
+        Close?.Invoke(this, this);
     }
 
     internal async Task<JsonElement> EvaluateRemoteAsync(string expression, bool returnByValue, CancellationToken cancellationToken, bool userGesture = false)
@@ -744,7 +744,7 @@ public sealed partial class Page : ILocatorScope
                 IsCrashed = true;
                 Session.Abort(command => new TargetClosedException($"Cannot complete \"{command}\": the page crashed."));
                 CloseChildTargets();
-                Post(Crashed, this);
+                Post(Crash, this);
                 break;
             }
         }
@@ -774,7 +774,7 @@ public sealed partial class Page : ILocatorScope
                     parameters.GetProperty("type").GetString() ?? "alert",
                     parameters.GetProperty("message").GetString() ?? string.Empty,
                     parameters.TryGetProperty("defaultPrompt", out var prompt) ? prompt.GetString() : null);
-                var handler = DialogOpened;
+                var handler = Dialog;
                 if (handler is null)
                 {
                     _ = Task.Run(async () =>
@@ -791,7 +791,7 @@ public sealed partial class Page : ILocatorScope
                 }
                 else
                 {
-                    _ = Task.Run(() => handler(dialog));
+                    _ = Task.Run(() => handler(this, dialog));
                 }
 
                 break;
@@ -804,10 +804,10 @@ public sealed partial class Page : ILocatorScope
                     trace.OnConsole(this, traced.Type, traced.Text);
                 }
 
-                if (ConsoleMessageReceived is { } handler)
+                if (Console is { } handler)
                 {
                     var message = ParseConsoleMessage(parameters);
-                    _events.Post(() => handler(message));
+                    _events.Post(() => handler(this, message));
                 }
 
                 break;
@@ -822,7 +822,7 @@ public sealed partial class Page : ILocatorScope
                 if (PageError is { } handler)
                 {
                     var error = TNagy.Webwright.PageError.Parse(parameters);
-                    _events.Post(() => handler(error));
+                    _events.Post(() => handler(this, error));
                 }
 
                 break;

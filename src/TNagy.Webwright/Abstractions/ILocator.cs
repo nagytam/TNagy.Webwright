@@ -1,0 +1,135 @@
+namespace TNagy.Webwright;
+
+/// <summary>A way to find elements, which waits for them before acting on them. Locators are lazy: they find the
+/// elements when used, so they can be kept and reused.</summary>
+public interface ILocator
+{
+    /// <summary>The page this locator searches.</summary>
+    IPage Page { get; }
+
+    /// <summary>Finds elements inside the ones this locator matches.</summary>
+    ILocator Locate(string selector);
+
+    /// <summary>Elements by their text, inside the ones this locator matches.</summary>
+    ILocator GetByText(string text, bool exact = false);
+
+    /// <summary>Elements by their ARIA role, inside the ones this locator matches.</summary>
+    ILocator GetByRole(string role, GetByRoleOptions? options = null);
+
+    /// <summary>Elements by their label, inside the ones this locator matches.</summary>
+    ILocator GetByLabel(string text, bool exact = false);
+
+    /// <summary>Elements by their placeholder, inside the ones this locator matches.</summary>
+    ILocator GetByPlaceholder(string text, bool exact = false);
+
+    /// <summary>Elements by their test id, inside the ones this locator matches.</summary>
+    ILocator GetByTestId(string testId);
+
+    /// <summary>Elements by their title, inside the ones this locator matches.</summary>
+    ILocator GetByTitle(string text, bool exact = false);
+
+    /// <summary>The first element matched.</summary>
+    ILocator First { get; }
+
+    /// <summary>The last element matched.</summary>
+    ILocator Last { get; }
+
+    /// <summary>The element at a zero-based index (negative counts from the end).</summary>
+    ILocator Nth(int index);
+
+    /// <summary>The matched elements that satisfy <paramref name="options"/>.</summary>
+    ILocator Filter(FilterOptions options);
+
+    /// <summary>Each element matched, as its own locator.</summary>
+    Task<IReadOnlyList<ILocator>> AllAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The number of elements matched right now.</summary>
+    Task<int> CountAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The text content of the element, waiting for it.</summary>
+    Task<string?> TextContentAsync(double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>The rendered text of the element, waiting for it.</summary>
+    Task<string?> InnerTextAsync(double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>The HTML of the element, waiting for it.</summary>
+    Task<string?> InnerHTMLAsync(double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>The value of an input, waiting for it.</summary>
+    Task<string?> InputValueAsync(double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>An attribute of the element, waiting for it.</summary>
+    Task<string?> GetAttributeAsync(string name, double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>The element's box on the page, waiting for it.</summary>
+    Task<BoundingBox?> BoundingBoxAsync(double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Whether the element is visible.</summary>
+    Task<bool> IsVisibleAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Whether the element is hidden.</summary>
+    Task<bool> IsHiddenAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Whether the element is enabled.</summary>
+    Task<bool> IsEnabledAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Whether the element is disabled.</summary>
+    Task<bool> IsDisabledAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Whether the element is editable.</summary>
+    Task<bool> IsEditableAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Whether the checkbox or radio button is checked, waiting for it.</summary>
+    Task<bool> IsCheckedAsync(double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits until the element can be clicked, then clicks it.</summary>
+    Task ClickAsync(ClickOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits until the element can be clicked, then double-clicks it.</summary>
+    Task DblClickAsync(ActionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits for the element, then moves the pointer over it.</summary>
+    Task HoverAsync(ActionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits for the element, then focuses it.</summary>
+    Task FocusAsync(double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits for the element, then fills it with <paramref name="value"/>.</summary>
+    Task FillAsync(string value, ActionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits for the element, then clears it.</summary>
+    Task ClearAsync(ActionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits for the element, then types <paramref name="text"/> into it one key at a time.</summary>
+    Task TypeAsync(string text, TypeOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits for the element, then presses a key or chord in it.</summary>
+    Task PressAsync(string key, ActionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits for the element, then checks it.</summary>
+    Task CheckAsync(ActionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits for the element, then unchecks it.</summary>
+    Task UncheckAsync(ActionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits for the element, then sets its checked state.</summary>
+    Task SetCheckedAsync(bool checkedState, ActionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits for the element, then selects the option with the given value.</summary>
+    Task<IReadOnlyList<string>> SelectOptionAsync(string value, ActionOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Waits for the element, then scrolls it into view if needed.</summary>
+    Task ScrollIntoViewIfNeededAsync(double? timeout = null, CancellationToken cancellationToken = default);
+
+    /// <summary>A PNG screenshot of the element.</summary>
+    Task<byte[]> ScreenshotAsync(ScreenshotOptions? options = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Finds elements inside the ones this locator matches, by CSS, XPath or text selector.</summary>
+    ILocator Locator(string selector);
+
+    /// <summary>Elements by their ARIA role, inside the ones this locator matches.</summary>
+    ILocator GetByRole(AriaRole role, GetByRoleOptions? options = null);
+
+    /// <summary>Elements by their label, with options, inside the ones this locator matches.</summary>
+    ILocator GetByLabel(string text, GetByLabelOptions options);
+}

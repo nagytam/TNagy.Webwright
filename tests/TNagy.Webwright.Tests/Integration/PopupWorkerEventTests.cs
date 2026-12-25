@@ -69,7 +69,7 @@ public sealed class PopupWorkerEventTests : BrowserTestBase
         await OpenOpenerAsync("<button onclick=\"window.w = window.open('/popup')\">open</button>");
         var popup = await Page.RunAndWaitForPopupAsync(() => Page.ClickAsync("button"));
         var closed = new TaskCompletionSource();
-        popup.Closed += () => closed.TrySetResult();
+        popup.Close += (_, _) => closed.TrySetResult();
 
         await Page.EvaluateAsync<object>("window.w.close()");
 
@@ -82,7 +82,7 @@ public sealed class PopupWorkerEventTests : BrowserTestBase
     public async Task PageError_ReportsUncaughtExceptionsFromThePageAndItsFrames()
     {
         var errors = new List<PageError>();
-        Page.PageError += e => { lock (errors) { errors.Add(e); } };
+        Page.PageError += (_, e) => { lock (errors) { errors.Add(e); } };
         Server.Route("/failing", "<script>null.boom()</script>");
         Server.Route("/errors", $$"""
             <iframe src="{{Server.CrossSiteUrl("/failing")}}"></iframe>
@@ -124,7 +124,7 @@ public sealed class PopupWorkerEventTests : BrowserTestBase
         }
 
         var crashed = new TaskCompletionSource<Page>();
-        Page.Crashed += p => crashed.TrySetResult(p);
+        Page.Crash += (_, p) => crashed.TrySetResult(p);
         var events = new List<string>();
         Page.Session.EventReceived += (method, _) =>
         {
@@ -178,8 +178,8 @@ public sealed class PopupWorkerEventTests : BrowserTestBase
         var log = new TaskCompletionSource<string>();
         var pageLog = new TaskCompletionSource<string>();
         var failure = new TaskCompletionSource<PageError>();
-        Page.ConsoleMessageReceived += m => pageLog.TrySetResult(m.Text);
-        Page.WorkerCreated += w =>
+        Page.Console += (_, m) => pageLog.TrySetResult(m.Text);
+        Page.Worker += (_, w) =>
         {
             w.ConsoleMessageReceived += m => log.TrySetResult(m.Text);
             w.Error += e => failure.TrySetResult(e);

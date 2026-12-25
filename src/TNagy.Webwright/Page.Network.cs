@@ -7,19 +7,19 @@ namespace TNagy.Webwright;
 public sealed partial class Page
 {
     /// <summary>Raised when the page makes a request.</summary>
-    public event Action<Request>? Request;
+    public event EventHandler<Request>? Request;
 
     /// <summary>Raised when the headers of a response arrive.</summary>
-    public event Action<Response>? Response;
+    public event EventHandler<Response>? Response;
 
     /// <summary>Raised when a request has received its whole response. An HTTP error status is not a failure.</summary>
-    public event Action<Request>? RequestFinished;
+    public event EventHandler<Request>? RequestFinished;
 
     /// <summary>Raised when a request fails: network errors, blocked or aborted requests.</summary>
-    public event Action<Request>? RequestFailed;
+    public event EventHandler<Request>? RequestFailed;
 
     /// <summary>Raised when the page or one of its workers opens a WebSocket.</summary>
-    public event Action<WebSocket>? WebSocket;
+    public event EventHandler<WebSocket>? WebSocket;
 
     /// <summary>Makes HTTP requests from .NET that share the cookies of this page's context.</summary>
     public ApiRequestContext ApiRequest => Context.ApiRequest;
@@ -74,23 +74,29 @@ public sealed partial class Page
 
     /// <summary>Waits for the page to open a WebSocket.</summary>
     public Task<WebSocket> WaitForWebSocketAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
-        EventWaiter.WaitAsync<WebSocket>(
+        EventWaiter.WaitEventAsync<WebSocket>(
             h => WebSocket += h, h => WebSocket -= h, null, timeout ?? DefaultTimeout, "waiting for a WebSocket", cancellationToken);
 
     /// <summary>Runs <paramref name="action"/> and returns the WebSocket it opens.</summary>
     public Task<WebSocket> RunAndWaitForWebSocketAsync(Func<Task> action, double? timeout = null, CancellationToken cancellationToken = default) =>
-        EventWaiter.WaitAsync<WebSocket>(
+        EventWaiter.WaitEventAsync<WebSocket>(
             h => WebSocket += h, h => WebSocket -= h, action, timeout ?? DefaultTimeout, "waiting for a WebSocket", cancellationToken);
 
     private static Func<Request, bool> ByUrl(UrlMatcher matcher) => r => matcher.Matches(r.Url);
 
     private static Func<Response, bool> ResponseByUrl(UrlMatcher matcher) => r => matcher.Matches(r.Url);
 
-    private Task<Request> RequestWaiter(Func<Request, bool> predicate, Func<Task>? action, double? timeout, CancellationToken cancellationToken) =>
-        BrowserContext.Matching(h => Request += h, h => Request -= h, predicate, action, timeout ?? DefaultTimeout, "waiting for a request", cancellationToken);
+    private Task<Request> RequestWaiter(Func<Request, bool> predicate, Func<Task>? action, double? timeout, CancellationToken cancellationToken)
+    {
+        var (subscribe, unsubscribe) = EventWaiter.Adapt<Request>(h => Request += h, h => Request -= h);
+        return BrowserContext.Matching(subscribe, unsubscribe, predicate, action, timeout ?? DefaultTimeout, "waiting for a request", cancellationToken);
+    }
 
-    private Task<Response> ResponseWaiter(Func<Response, bool> predicate, Func<Task>? action, double? timeout, CancellationToken cancellationToken) =>
-        BrowserContext.Matching(h => Response += h, h => Response -= h, predicate, action, timeout ?? DefaultTimeout, "waiting for a response", cancellationToken);
+    private Task<Response> ResponseWaiter(Func<Response, bool> predicate, Func<Task>? action, double? timeout, CancellationToken cancellationToken)
+    {
+        var (subscribe, unsubscribe) = EventWaiter.Adapt<Response>(h => Response += h, h => Response -= h);
+        return BrowserContext.Matching(subscribe, unsubscribe, predicate, action, timeout ?? DefaultTimeout, "waiting for a response", cancellationToken);
+    }
 
     // ----- Routing -----
 
@@ -149,15 +155,15 @@ public sealed partial class Page
 
     // ----- Events -----
 
-    internal void RaiseRequest(Request request) => EventWaiter.Raise(Request, request);
+    internal void RaiseRequest(Request request) => EventWaiter.RaiseEvent(Request, this, request);
 
-    internal void RaiseResponse(Response response) => EventWaiter.Raise(Response, response);
+    internal void RaiseResponse(Response response) => EventWaiter.RaiseEvent(Response, this, response);
 
-    internal void RaiseRequestFinished(Request request) => EventWaiter.Raise(RequestFinished, request);
+    internal void RaiseRequestFinished(Request request) => EventWaiter.RaiseEvent(RequestFinished, this, request);
 
-    internal void RaiseRequestFailed(Request request) => EventWaiter.Raise(RequestFailed, request);
+    internal void RaiseRequestFailed(Request request) => EventWaiter.RaiseEvent(RequestFailed, this, request);
 
-    internal void RaiseWebSocket(WebSocket socket) => EventWaiter.Raise(WebSocket, socket);
+    internal void RaiseWebSocket(WebSocket socket) => EventWaiter.RaiseEvent(WebSocket, this, socket);
 
     /// <summary>The response of the navigation with this loader id, once the events up to now have been raised.</summary>
     private async Task<Response?> NavigationResponseAsync(string? loaderId, bool expected, CancellationToken cancellationToken)

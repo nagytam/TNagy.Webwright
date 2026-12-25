@@ -3,7 +3,7 @@ using TNagy.Webwright.Internal;
 namespace TNagy.Webwright;
 
 /// <summary>Sends keyboard input to the focused element of a page.</summary>
-public sealed class Keyboard
+public sealed class Keyboard : IKeyboard
 {
     private readonly Page _page;
     private KeyModifiers _modifiers;

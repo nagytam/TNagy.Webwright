@@ -5,7 +5,7 @@ using TNagy.Webwright.Internal.Cdp;
 namespace TNagy.Webwright;
 
 /// <summary>An isolated browsing session inside a <see cref="Browser"/>: its own cookies, storage and pages.</summary>
-public sealed partial class BrowserContext : IAsyncDisposable
+public sealed partial class BrowserContext : IBrowserContext
 {
     private readonly List<Page> _pages = new();
     private readonly BrowserNewContextOptions _options;

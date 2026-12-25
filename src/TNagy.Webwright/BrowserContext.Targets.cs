@@ -100,7 +100,7 @@ public sealed partial class BrowserContext
             opener = openerId is null ? null : _attached.Values.FirstOrDefault(p => p.TargetId == openerId);
         }
 
-        page.Closed += () =>
+        page.Close += (_, _) =>
         {
             lock (_pages)
             {

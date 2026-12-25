@@ -141,7 +141,7 @@ public sealed class SoftAssertions
 }
 
 /// <summary>Assertions about a <see cref="Locator"/>.</summary>
-public sealed class LocatorAssertions
+public sealed partial class LocatorAssertions
 {
     private readonly Locator _locator;
     private readonly bool _negated;
@@ -618,7 +618,7 @@ public sealed class LocatorAssertions
 }
 
 /// <summary>Assertions about a <see cref="Page"/>.</summary>
-public sealed class PageAssertions
+public sealed partial class PageAssertions
 {
     private readonly Page _page;
     private readonly bool _negated;

@@ -132,7 +132,7 @@ Two other ways to start:
 | Network | `RouteAsync` on a page or context (fulfill, continue, abort, fallback, fetch), request/response events and waits, WebSocket frames, `Page.RouteWebSocketAsync` (mocked sockets), `StartHar`, `RouteFromHarAsync`, `SetOfflineAsync`, `EmulateNetworkConditionsAsync` with `NetworkPresets` |
 | API testing | `Playwright.ApiRequest.NewContextAsync`, `BrowserContext.ApiRequest` (shares cookies) |
 | Cookies and storage | `AddCookiesAsync`, `CookiesAsync`, `ClearCookiesAsync`, `StorageStateAsync`, `Page.LocalStorage`, `SessionStorage`, `IndexedDb`, `CacheStorage`, `SiteStorage` |
-| Permissions and dialogs | `GrantPermissionsAsync`, `ClearPermissionsAsync`, `DialogOpened`, `ConsoleMessageReceived`, `PageError` |
+| Permissions and dialogs | `GrantPermissionsAsync`, `ClearPermissionsAsync`, `Dialog`, `Console`, `PageError` |
 | Emulation and time | `EmulateMediaAsync`, `SetViewportSizeAsync`, `SetCpuThrottlingRateAsync`, `BrowserContext.Clock` |
 | Devices | `Page.Devices` (geolocation, orientation, sensors, Bluetooth adapter), `Page.AddVirtualAuthenticatorAsync` (WebAuthn) |
 | PWA and web platform | `Page.ServiceWorkers` (push and sync events too), `GetManifestAsync`, `GetInstallabilityErrorsAsync`, `FedCm`, `WebAudio`, `Animations`, `Locator.AutofillAsync` |
@@ -238,7 +238,7 @@ Treat these files like credentials, and check them before sharing or attaching t
 
 These can hold your own data. `ClearCookiesAsync`, `SiteStorage.ClearAsync` and the other storage
 methods act on it for real. While connected, dialogs in the open tabs are dismissed unless you
-handle `DialogOpened`. `ConnectOverCDPOptions.AcceptDownloads` is off by default: turning it on
+handle `Dialog`. `ConnectOverCDPOptions.AcceptDownloads` is off by default: turning it on
 sends your own downloads in that browser to a temporary directory **that is deleted when you
 disconnect**. A persistent context accepts downloads by default, with the same deletion on close.
 

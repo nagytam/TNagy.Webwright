@@ -4,7 +4,7 @@ namespace TNagy.Webwright;
 /// Entry point of the library. Create one instance, launch browsers from <see cref="Chromium"/>,
 /// and dispose it to close every browser it launched.
 /// </summary>
-public sealed class Playwright : IAsyncDisposable
+public sealed partial class Playwright : IPlaywright
 {
     private readonly List<Browser> _browsers = new();
 

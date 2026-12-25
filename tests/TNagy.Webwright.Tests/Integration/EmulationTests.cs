@@ -348,7 +348,7 @@ public sealed class EmulationTests : BrowserTestBase
         var page = await context.NewPageAsync();
         page.SetDefaultTimeout(10_000);
         var statuses = new System.Collections.Concurrent.ConcurrentQueue<int>();
-        page.Response += r => statuses.Enqueue(r.Status);
+        page.Response += (_, r) => statuses.Enqueue(r.Status);
 
         try
         {

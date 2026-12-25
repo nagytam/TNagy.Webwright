@@ -150,8 +150,8 @@ public class LocatorTests : BrowserTestBase
     [TestMethod]
     public async Task FirstLastNth_SelectOneOfMany()
     {
-        Assert.AreEqual("Apple", await Page.Locator("li.item").First().TextContentAsync());
-        Assert.AreEqual("Cherry", await Page.Locator("li.item").Last().TextContentAsync());
+        Assert.AreEqual("Apple", await Page.Locator("li.item").First.TextContentAsync());
+        Assert.AreEqual("Cherry", await Page.Locator("li.item").Last.TextContentAsync());
         Assert.AreEqual("Banana", await Page.Locator("li.item").Nth(1).TextContentAsync());
     }
 
@@ -199,7 +199,7 @@ public class LocatorTests : BrowserTestBase
     [TestMethod]
     public async Task BoundingBox_HasPositiveSize()
     {
-        var box = await Page.Locator("button").First().BoundingBoxAsync();
+        var box = await Page.Locator("button").First.BoundingBoxAsync();
         Assert.IsNotNull(box);
         Assert.IsTrue(box.Width > 0 && box.Height > 0);
     }

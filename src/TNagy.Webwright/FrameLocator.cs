@@ -59,10 +59,10 @@ public sealed class FrameLocator : ILocatorScope
     public Locator GetByTitle(Regex text) => Owner.Enter().GetByTitle(text);
 
     /// <summary>The first of several matching iframes.</summary>
-    public FrameLocator First() => new(Owner.First());
+    public FrameLocator First => new(Owner.First);
 
     /// <summary>The frame in the last matching iframe element.</summary>
-    public FrameLocator Last() => new(Owner.Last());
+    public FrameLocator Last => new(Owner.Last);
 
     /// <summary>The frame in the matching iframe element at this zero-based position.</summary>
     public FrameLocator Nth(int index) => new(Owner.Nth(index));

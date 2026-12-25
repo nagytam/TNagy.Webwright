@@ -10,7 +10,7 @@ namespace TNagy.Webwright;
 /// auto-wait until the element is attached, visible, enabled and receiving pointer events.
 /// Actions are strict: they fail if the locator matches more than one element. Use <see cref="First"/>, <see cref="Nth"/> or <see cref="Filter"/> to narrow it.
 /// </summary>
-public sealed partial class Locator : ILocatorScope
+public sealed partial class Locator : ILocatorScope, ILocator
 {
     private readonly IReadOnlyList<LocatorStep> _steps;
     private readonly Frame? _frame; // Where resolution starts; null for the main frame.
@@ -122,10 +122,10 @@ public sealed partial class Locator : ILocatorScope
     public Locator GetByTitle(Regex text) => Chain(new LocatorStep("title") { Pattern = JsRegex.From(text) });
 
     /// <summary>Matches the first element of the current set.</summary>
-    public Locator First() => Nth(0);
+    public Locator First => Nth(0);
 
     /// <summary>Matches the last element of the current set.</summary>
-    public Locator Last() => Nth(-1);
+    public Locator Last => Nth(-1);
 
     /// <summary>Matches the element at <paramref name="index"/> (zero-based; negative counts from the end).</summary>
     public Locator Nth(int index) => Chain(new LocatorStep("nth", Index: index));
@@ -514,7 +514,7 @@ public sealed partial class Locator : ILocatorScope
 
     /// <summary>
     /// The ARIA snapshot of the element: one line per accessible node, with its role, name and states, children indented.
-    /// Use it to assert structure with <see cref="LocatorAssertions.ToMatchAriaSnapshotAsync"/>.
+    /// Use it to assert structure with <see cref="LocatorAssertions.ToMatchAriaSnapshotAsync(string, double?, CancellationToken)"/>.
     /// </summary>
     public Task<string> AriaSnapshotAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         PerformAsync("aria snapshot", timeout, null, async (el, ct) =>
@@ -861,7 +861,7 @@ public sealed partial class Locator : ILocatorScope
         if (count > 1)
         {
             throw new StrictModeViolationException(
-                $"strict mode violation: {this} resolved to {count} elements. Use First(), Nth() or Filter() to pick one.");
+                $"strict mode violation: {this} resolved to {count} elements. Use First, Nth() or Filter() to pick one.");
         }
     }
 
