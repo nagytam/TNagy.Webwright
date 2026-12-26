@@ -34,6 +34,9 @@ public sealed class RouteFromHarOptions
     public string? UrlGlob { get; set; }
 
     public HarNotFound NotFound { get; set; } = HarNotFound.Abort;
+
+    /// <summary>Recording into the file is not supported; set to true only to see the error. Use StartHarAsync to record.</summary>
+    public bool Update { get; set; }
 }
 
 /// <summary>Collects finished requests and writes them as HTTP Archive 1.2.</summary>

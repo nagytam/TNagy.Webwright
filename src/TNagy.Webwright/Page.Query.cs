@@ -39,17 +39,17 @@ public sealed partial class Page
     /// </summary>
     public void SetDefaultNavigationTimeout(double milliseconds) => _navigationTimeout = milliseconds;
 
-    internal double NavigationTimeout => _navigationTimeout ?? DefaultTimeout;
+    internal double NavigationTimeout => _navigationTimeout ?? Context.DefaultNavigationTimeout ?? DefaultTimeout;
 
     // ----- Element queries. Selectors are the locator syntax; the results are element handles. -----
 
     /// <summary>The first element matching the selector, or null when none matches. Does not wait.</summary>
     public Task<ElementHandle?> QuerySelectorAsync(string selector, CancellationToken cancellationToken = default) =>
-        Locator(selector).FirstElementOrNullAsync(cancellationToken);
+        Target(selector).FirstElementOrNullAsync(cancellationToken);
 
     /// <summary>The elements matching the selector right now. Does not wait.</summary>
     public Task<IReadOnlyList<ElementHandle>> QuerySelectorAllAsync(string selector, CancellationToken cancellationToken = default) =>
-        Locator(selector).ElementHandlesAsync(cancellationToken);
+        Target(selector).ElementHandlesAsync(cancellationToken);
 
     /// <summary>
     /// Runs <paramref name="expression"/> with the first element matching the selector as its first argument, and
@@ -71,13 +71,17 @@ public sealed partial class Page
     /// </summary>
     public async Task<T?> EvalOnSelectorAllAsync<T>(string selector, string expression, object? arg = null, CancellationToken cancellationToken = default)
     {
-        await using var elements = await Locator(selector).ElementArrayAsync(cancellationToken).ConfigureAwait(false);
+        await using var elements = await Target(selector).ElementArrayAsync(cancellationToken).ConfigureAwait(false);
         return await elements.EvaluateAsync<T>(expression, arg, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Captures the accessibility tree of the page's document.</summary>
     public Task<string> AriaSnapshotAsync(CancellationToken cancellationToken = default) =>
         Locator("html").AriaSnapshotAsync(null, cancellationToken);
+
+    /// <summary>The ARIA snapshot of the page. <see cref="AriaSnapshotMode.Ai"/> adds element references, for <see cref="GetByRef"/>.</summary>
+    public Task<string> AriaSnapshotAsync(AriaSnapshotMode mode, CancellationToken cancellationToken = default) =>
+        Locator("html").AriaSnapshotAsync(mode, null, cancellationToken);
 
     /// <summary>The ARIA snapshot of the page as JSON. See <see cref="Locator.AriaSnapshotJSONAsync"/>.</summary>
     public Task<string> AriaSnapshotJSONAsync(PageAriaSnapshotJSONOptions? options = null, CancellationToken cancellationToken = default) =>

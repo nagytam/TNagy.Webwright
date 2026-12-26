@@ -9,7 +9,7 @@ public enum AriaSnapshotMode
     /// <summary>The tree of roles, names and states.</summary>
     Default,
 
-    /// <summary>The AI-optimized tree, with element references. Not supported by this library.</summary>
+    /// <summary>The tree with an element reference, such as [ref=e2], on each node. Use the references with <see cref="Page.GetByRef"/>.</summary>
     Ai,
 }
 
@@ -22,7 +22,7 @@ public sealed class LocatorAriaSnapshotJSONOptions
     /// <summary>Limits how deep the tree goes; 1 keeps only the top-level nodes.</summary>
     public int? Depth { get; set; }
 
-    /// <summary>The snapshot mode. <see cref="AriaSnapshotMode.Ai"/> is not supported by this library.</summary>
+    /// <summary>The snapshot mode. <see cref="AriaSnapshotMode.Ai"/> adds element references.</summary>
     public AriaSnapshotMode? Mode { get; set; }
 
     /// <summary>Maximum time in milliseconds.</summary>
@@ -38,7 +38,7 @@ public sealed class PageAriaSnapshotJSONOptions
     /// <summary>Limits how deep the tree goes; 1 keeps only the top-level nodes.</summary>
     public int? Depth { get; set; }
 
-    /// <summary>The snapshot mode. <see cref="AriaSnapshotMode.Ai"/> is not supported by this library.</summary>
+    /// <summary>The snapshot mode. <see cref="AriaSnapshotMode.Ai"/> adds element references.</summary>
     public AriaSnapshotMode? Mode { get; set; }
 
     /// <summary>Maximum time in milliseconds.</summary>
@@ -54,11 +54,6 @@ public sealed partial class Locator
     public Task<string> AriaSnapshotJSONAsync(LocatorAriaSnapshotJSONOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new LocatorAriaSnapshotJSONOptions();
-        if (options.Mode == AriaSnapshotMode.Ai)
-        {
-            throw new NotSupportedException("The AI snapshot mode needs element references, which this library does not produce.");
-        }
-
         if (options.Boxes == true)
         {
             throw new NotSupportedException("Bounding boxes are not included in aria snapshots by this library.");
@@ -66,7 +61,7 @@ public sealed partial class Locator
 
         return PerformAsync("aria snapshot", options.Timeout, null, async (el, ct) =>
         {
-            var nodes = await el.CallValueAsync<List<AriaNode>>("function(){ return window.__webwright.ariaSnapshot(this); }", ct).ConfigureAwait(false);
+            var nodes = await el.CallValueAsync<List<AriaNode>>(AriaJson.AriaScript(options.Mode ?? AriaSnapshotMode.Default), ct).ConfigureAwait(false);
             var tree = AriaJson.Convert(nodes ?? new List<AriaNode>(), options.Depth, 1);
             return Attempt<string>.Done(JsonSerializer.Serialize(tree, Json.Options));
         }, cancellationToken);
@@ -76,6 +71,11 @@ public sealed partial class Locator
 /// <summary>Turns the aria tree into the JSON form of <see cref="Locator.AriaSnapshotJSONAsync"/>.</summary>
 internal static class AriaJson
 {
+    // The in-page snapshot; the AI mode also assigns element references.
+    public static string AriaScript(AriaSnapshotMode mode) => mode == AriaSnapshotMode.Ai
+        ? "function(){ return window.__webwright.ariaSnapshot(this, true); }"
+        : "function(){ return window.__webwright.ariaSnapshot(this); }";
+
     private static readonly HashSet<string> Flags = new(StringComparer.Ordinal)
     {
         "checked", "disabled", "expanded", "pressed", "selected",
@@ -87,6 +87,11 @@ internal static class AriaJson
         foreach (var node in nodes)
         {
             var json = new Dictionary<string, object?> { ["role"] = node.Role };
+            if (node.Ref is not null)
+            {
+                json["ref"] = node.Ref;
+            }
+
             if (!string.IsNullOrEmpty(node.Name))
             {
                 json["name"] = node.Name;

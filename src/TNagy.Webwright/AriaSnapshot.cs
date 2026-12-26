@@ -21,6 +21,10 @@ internal sealed class AriaNode
 
     [JsonPropertyName("children")]
     public List<AriaNode> Children { get; set; } = new();
+
+    /// <summary>The element reference of the AI snapshot mode, such as "e2". Null in the default mode.</summary>
+    [JsonPropertyName("ref")]
+    public string? Ref { get; set; }
 }
 
 /// <summary>
@@ -53,6 +57,10 @@ internal static class AriaSnapshot
         if (!string.IsNullOrEmpty(node.Name))
         {
             text.Append(" \"").Append(node.Name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)).Append('"');
+        }
+        if (node.Ref is not null)
+        {
+            text.Append(" [ref=").Append(node.Ref).Append(']');
         }
 
         foreach (var (key, value) in node.Attributes.OrderBy(a => a.Key, StringComparer.Ordinal))

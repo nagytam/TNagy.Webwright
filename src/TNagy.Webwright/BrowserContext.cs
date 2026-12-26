@@ -54,6 +54,18 @@ public sealed partial class BrowserContext : IBrowserContext
     /// <summary>Sets <see cref="DefaultTimeout"/>, in milliseconds.</summary>
     public void SetDefaultTimeout(double milliseconds) => DefaultTimeout = milliseconds;
 
+    /// <summary>Navigation timeout set with <see cref="SetDefaultNavigationTimeout"/>, or null when none is set.</summary>
+    internal double? DefaultNavigationTimeout { get; private set; }
+
+    /// <summary>
+    /// Sets the timeout for navigations in every page of the context, in milliseconds. A page's own
+    /// <see cref="Page.SetDefaultNavigationTimeout"/> takes precedence over it.
+    /// </summary>
+    public void SetDefaultNavigationTimeout(double milliseconds) => DefaultNavigationTimeout = milliseconds;
+
+    /// <summary>True once the context has been closed.</summary>
+    public bool IsClosed => Volatile.Read(ref _closed) == 1;
+
     /// <summary>Opens a new page (tab) in this context.</summary>
     public async Task<Page> NewPageAsync(CancellationToken cancellationToken = default)
     {

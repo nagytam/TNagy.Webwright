@@ -230,6 +230,16 @@ public sealed partial class Page
             return tasks;
         }
 
+        if (kind == TargetKind.Page && options.BypassCSP)
+        {
+            Send("Page.setBypassCSP", new { enabled = true });
+        }
+
+        if (kind != TargetKind.Worker && options.ServiceWorkers == ServiceWorkerPolicy.Block)
+        {
+            Send("Network.setBypassServiceWorker", new { bypass = true });
+        }
+
         if (kind != TargetKind.Worker)
         {
             ApplyScripts(session, Send);
@@ -408,6 +418,17 @@ public sealed partial class Page
                 media = _media switch { Media.Screen => "screen", Media.Print => "print", _ => string.Empty },
                 features = new[]
                 {
+                    new
+                    {
+                        name = "prefers-contrast",
+                        value = _options?.Contrast switch
+                        {
+                            Contrast.More => "more",
+                            Contrast.Less => "less",
+                            Contrast.NoPreference => "no-preference",
+                            _ => string.Empty,
+                        },
+                    },
                     new
                     {
                         name = "prefers-color-scheme",

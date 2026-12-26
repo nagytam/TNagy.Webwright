@@ -109,7 +109,7 @@ public class JSHandle : IAsyncDisposable
 /// A reference to one DOM node. Unlike a <see cref="Locator"/> it is not looked up again, so it stops working when
 /// the page replaces the element. Prefer locators where possible.
 /// </summary>
-public sealed class ElementHandle : JSHandle
+public sealed partial class ElementHandle : JSHandle
 {
     internal ElementHandle(Frame scope, JsonElement remote)
         : base(scope.Session, scope, remote) => Scope = scope;
@@ -285,10 +285,10 @@ public sealed class ElementHandle : JSHandle
         return Json.ValueOf<T>(result);
     }
 
-    internal async Task<ElementState> InspectAsync(CancellationToken cancellationToken)
+    internal async Task<ElementSnapshot> InspectAsync(CancellationToken cancellationToken)
     {
         var result = await CallAsync("function(){ return window.__webwright.inspect(this); }", cancellationToken).ConfigureAwait(false);
-        return ElementState.Parse(result.GetProperty("value"));
+        return ElementSnapshot.Parse(result.GetProperty("value"));
     }
 
     /// <summary>The element's rectangle in the page's viewport.</summary>
@@ -303,9 +303,9 @@ public sealed class ElementHandle : JSHandle
     }
 
     /// <summary>Scrolls the element into view and returns the point, in the page's viewport, to send input to.</summary>
-    internal async Task<ActionPoint> PointAsync(Position? position, bool checkStable, CancellationToken cancellationToken)
+    internal async Task<ActionPoint> PointAsync(Position? position, bool checkStable, CancellationToken cancellationToken, bool scroll = true)
     {
-        var result = await CallAsync("function(p, s){ return window.__webwright.point(this, p, s); }", cancellationToken, position, checkStable).ConfigureAwait(false);
+        var result = await CallAsync("function(p, s, sc){ return window.__webwright.point(this, p, s, sc); }", cancellationToken, position, checkStable, scroll).ConfigureAwait(false);
         var point = Parse(result.GetProperty("value"));
 
         // In a frame, translate through each iframe element up to the main frame, scrolling and hit testing on the way.
@@ -314,8 +314,8 @@ public sealed class ElementHandle : JSHandle
             var owner = await frame.OwnerElementAsync(cancellationToken).ConfigureAwait(false);
             var mapped = await frame.ParentFrame!.CallFunctionAsync(
                 owner,
-                "function(x, y, s){ return window.__webwright.framePoint(this, x, y, s); }",
-                new object?[] { point.X, point.Y, checkStable },
+                "function(x, y, s, sc){ return window.__webwright.framePoint(this, x, y, s, sc); }",
+                new object?[] { point.X, point.Y, checkStable, scroll },
                 returnByValue: true,
                 cancellationToken).ConfigureAwait(false);
             _ = Script.ReleaseAsync(frame.ParentFrame!.Session, owner);

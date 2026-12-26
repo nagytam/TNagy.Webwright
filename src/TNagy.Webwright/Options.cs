@@ -64,6 +64,33 @@ public sealed class BrowserTypeLaunchOptions
     /// <summary>Run without a visible window. Defaults to true.</summary>
     public bool Headless { get; set; } = true;
 
+    /// <summary>Environment variables the browser sees. When set, it replaces the inherited environment, as in Playwright.</summary>
+    public IReadOnlyDictionary<string, string>? Env { get; set; }
+
+    /// <summary>Default arguments to leave out, by flag name such as "--mute-audio". The library's own flags stay.</summary>
+    public IReadOnlyList<string>? IgnoreDefaultArgs { get; set; }
+
+    /// <summary>Leave out every default argument. Only what the library needs to connect, and <see cref="Args"/>, remain.</summary>
+    public bool IgnoreAllDefaultArgs { get; set; }
+
+    /// <summary>Where artifacts (traces, downloads, HAR files) are saved. Kept after the browser closes. A temporary directory when null.</summary>
+    public string? ArtifactsDir { get; set; }
+
+    /// <summary>Where accepted downloads are saved. Kept after the context closes. Defaults to <see cref="ArtifactsDir"/>, or a temporary directory.</summary>
+    public string? DownloadsPath { get; set; }
+
+    /// <summary>Where traces are saved. A relative path given to a trace stop method is resolved against it. Defaults to <see cref="ArtifactsDir"/>.</summary>
+    public string? TracesDir { get; set; }
+
+    /// <summary>Close the browser when the process receives Ctrl-C (SIGINT). Defaults to true.</summary>
+    public bool HandleSIGINT { get; set; } = true;
+
+    /// <summary>Close the browser when the process receives SIGTERM. Defaults to true.</summary>
+    public bool HandleSIGTERM { get; set; } = true;
+
+    /// <summary>Close the browser when the process receives SIGHUP. Defaults to true.</summary>
+    public bool HandleSIGHUP { get; set; } = true;
+
     /// <summary>Path to the Chrome/Chromium executable. When null, the library searches well-known locations and WEBWRIGHT_CHROME.</summary>
     public string? ExecutablePath { get; set; }
 
@@ -128,6 +155,9 @@ public class ActionOptions
 
     /// <summary>Skip actionability checks (visibility, enabled state, hit testing).</summary>
     public bool Force { get; set; }
+
+    /// <summary>Whether the element is scrolled into view first. Auto by default. Applies to pointer actions.</summary>
+    public ScrollMode Scroll { get; set; } = ScrollMode.Auto;
 }
 
 /// <summary>Options for <see cref="Locator.ClickAsync"/> and <see cref="Page.ClickAsync"/>.</summary>
@@ -143,7 +173,7 @@ public sealed class ClickOptions : ActionOptions
     public double Delay { get; set; }
 
     /// <summary>Modifier keys held during the click.</summary>
-    public KeyModifiers Modifiers { get; set; } = KeyModifiers.None;
+    public ModifierKeys Modifiers { get; set; } = KeyModifiers.None;
 
     /// <summary>Where to click, relative to the top left corner of the element's padding box. Defaults to the center.</summary>
     public Position? Position { get; set; }
@@ -192,7 +222,7 @@ public sealed class GotoOptions
 public sealed class WaitForOptions
 {
     /// <summary>What to wait for. Visible by default.</summary>
-    public WaitForState State { get; set; } = WaitForState.Visible;
+    public SelectorState State { get; set; } = WaitForState.Visible;
 
     /// <summary>Milliseconds; null uses the default timeout.</summary>
     public double? Timeout { get; set; }
@@ -414,8 +444,14 @@ public sealed record ConsoleMessage(string Type, string Text)
     /// <summary>When the call was made, in UTC.</summary>
     public DateTime Timestamp { get; init; }
 
-    /// <summary>The page that logged the message; null for a service worker.</summary>
+    /// <summary>The page that logged the message; null for a worker.</summary>
     public Page? Page { get; init; }
+
+    /// <summary>The arguments of the call, as handles. They keep their values alive until disposed.</summary>
+    public IReadOnlyList<JSHandle> Args { get; init; } = [];
+
+    /// <summary>The worker that logged the message, or null when a page did.</summary>
+    public Worker? Worker { get; init; }
 }
 
 /// <summary>Where a console call was made in the page's scripts.</summary>

@@ -324,9 +324,18 @@ public sealed partial class BrowserContext
         return har?.SaveAsync(cancellationToken) ?? Task.CompletedTask;
     }
 
+    /// <summary>Playwright's name for <see cref="RouteFromHarAsync"/>.</summary>
+    public Task RouteFromHARAsync(string path, RouteFromHarOptions? options = null, CancellationToken cancellationToken = default) =>
+        RouteFromHarAsync(path, options, cancellationToken);
+
     /// <summary>Answers requests of the context from a recorded HTTP Archive.</summary>
     public async Task RouteFromHarAsync(string path, RouteFromHarOptions? options = null, CancellationToken cancellationToken = default)
     {
+        if (options?.Update == true)
+        {
+            throw new NotSupportedException("Updating a HAR file while routing is not supported. Record one with StartHarAsync.");
+        }
+
         var replay = await HarReplay.LoadAsync(path, options ?? new RouteFromHarOptions(), cancellationToken).ConfigureAwait(false);
         await AddRouteAsync(replay.Matcher, replay.HandleAsync, null, cancellationToken).ConfigureAwait(false);
     }

@@ -129,6 +129,20 @@ public sealed partial class LocatorAssertions
     public Task ToHaveClassAsync(string expectedClass, AssertionOptions? options, CancellationToken cancellationToken = default) =>
         ToHaveClassAsync(expectedClass, options?.Timeout, cancellationToken);
 
+    /// <summary>Same as <see cref="ToContainClassAsync(string, double?, CancellationToken)"/>, with the timeout taken from the options.</summary>
+    /// <param name="expectedClass">The class name the element must have.</param>
+    /// <param name="options">The timeout to use. Null uses <see cref="Assertions.DefaultTimeout"/>.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    public Task ToContainClassAsync(string expectedClass, AssertionOptions? options, CancellationToken cancellationToken = default) =>
+        ToContainClassAsync(expectedClass, options?.Timeout, cancellationToken);
+
+    /// <summary>Same as <see cref="ToContainClassAsync(IEnumerable{string}, double?, CancellationToken)"/>, with the timeout taken from the options.</summary>
+    /// <param name="expectedClasses">The class names the element must have.</param>
+    /// <param name="options">The timeout to use. Null uses <see cref="Assertions.DefaultTimeout"/>.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    public Task ToContainClassAsync(IEnumerable<string> expectedClasses, AssertionOptions? options, CancellationToken cancellationToken = default) =>
+        ToContainClassAsync(expectedClasses, options?.Timeout, cancellationToken);
+
     /// <summary>Same as <see cref="ToHaveTextAsync(IEnumerable{string}, double?, CancellationToken)"/>, with the timeout taken from the options.</summary>
     /// <param name="expected">The value to compare with.</param>
     /// <param name="options">The timeout to use. Null uses <see cref="Assertions.DefaultTimeout"/>.</param>

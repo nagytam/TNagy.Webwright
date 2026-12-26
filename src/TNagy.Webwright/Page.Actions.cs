@@ -72,49 +72,49 @@ public sealed partial class Page
 
     /// <summary>Short for <c>Locator(selector).DblClickAsync</c>.</summary>
     public Task DblClickAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).DblClickAsync(options, cancellationToken);
+        Target(selector).DblClickAsync(options, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).TapAsync</c>.</summary>
     public Task TapAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).TapAsync(options, cancellationToken);
+        Target(selector).TapAsync(options, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).FocusAsync</c>.</summary>
     public Task FocusAsync(string selector, double? timeout = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).FocusAsync(timeout, cancellationToken);
+        Target(selector).FocusAsync(timeout, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).SetCheckedAsync</c>.</summary>
     public Task SetCheckedAsync(string selector, bool checkedState, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).SetCheckedAsync(checkedState, options, cancellationToken);
+        Target(selector).SetCheckedAsync(checkedState, options, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).GetAttributeAsync</c>.</summary>
     public Task<string?> GetAttributeAsync(string selector, string name, double? timeout = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).GetAttributeAsync(name, timeout, cancellationToken);
+        Target(selector).GetAttributeAsync(name, timeout, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).InnerHTMLAsync</c>.</summary>
     public Task<string?> InnerHTMLAsync(string selector, double? timeout = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).InnerHTMLAsync(timeout, cancellationToken);
+        Target(selector).InnerHTMLAsync(timeout, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).InputValueAsync</c>.</summary>
     public Task<string?> InputValueAsync(string selector, double? timeout = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).InputValueAsync(timeout, cancellationToken);
+        Target(selector).InputValueAsync(timeout, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).IsCheckedAsync</c>.</summary>
     public Task<bool> IsCheckedAsync(string selector, double? timeout = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).IsCheckedAsync(timeout, cancellationToken);
+        Target(selector).IsCheckedAsync(timeout, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).IsEnabledAsync</c>.</summary>
     public Task<bool> IsEnabledAsync(string selector, CancellationToken cancellationToken = default) =>
-        Locator(selector).IsEnabledAsync(cancellationToken);
+        Target(selector).IsEnabledAsync(cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).IsDisabledAsync</c>.</summary>
     public Task<bool> IsDisabledAsync(string selector, CancellationToken cancellationToken = default) =>
-        Locator(selector).IsDisabledAsync(cancellationToken);
+        Target(selector).IsDisabledAsync(cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).IsEditableAsync</c>.</summary>
     public Task<bool> IsEditableAsync(string selector, CancellationToken cancellationToken = default) =>
-        Locator(selector).IsEditableAsync(cancellationToken);
+        Target(selector).IsEditableAsync(cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).IsHiddenAsync</c>.</summary>
     public Task<bool> IsHiddenAsync(string selector, CancellationToken cancellationToken = default) =>
-        Locator(selector).IsHiddenAsync(cancellationToken);
+        Target(selector).IsHiddenAsync(cancellationToken);
 }

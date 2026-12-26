@@ -104,7 +104,7 @@ public sealed class Worker
     {
         if (method == "Runtime.consoleAPICalled" && Console is { } console)
         {
-            var message = Page.ParseConsoleMessage(parameters);
+            var message = Page.ParseConsoleMessage(parameters, null, Session, null, this);
             _events.Post(() => EventWaiter.RaiseEvent(console, this, message));
         }
         else if (method == "Runtime.exceptionThrown" && Error is { } error)

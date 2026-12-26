@@ -383,11 +383,22 @@ internal sealed class NetworkManager
 
                 break;
             case "Network.responseReceived":
-                SetResponse(request, CreateResponse(request, parameters.GetProperty("response")));
+                var responseJson = parameters.GetProperty("response");
+                if (responseJson.TryGetProperty("timing", out var timing) && timing.ValueKind == JsonValueKind.Object)
+                {
+                    request.ResponseTiming = timing.Clone();
+                }
+
+                SetResponse(request, CreateResponse(request, responseJson));
                 break;
             case "Network.loadingFinished":
                 request.EndSession = session;
                 request.EndTimestamp = parameters.GetProperty("timestamp").GetDouble();
+                if (parameters.TryGetProperty("encodedDataLength", out var encoded) && encoded.ValueKind == JsonValueKind.Number)
+                {
+                    request.EncodedDataLength = encoded.GetDouble();
+                }
+
                 Complete(request, null);
                 break;
             default:
@@ -446,6 +457,9 @@ internal sealed class NetworkManager
         }
     }
 
+    /// <summary>The Authorization value for requests to the URL that use credentials sent always; null otherwise.</summary>
+    internal string? AlwaysAuthorization(string url) => _context.AlwaysAuthorization(url);
+
     private async Task HandleAuthAsync(CdpSession session, JsonElement parameters)
     {
         var fetchId = parameters.GetProperty("requestId").GetString()!;
@@ -495,7 +509,11 @@ internal sealed class NetworkManager
             var routes = redirected ? [] : _context.RoutesFor(_page, url);
             if (routes.Count == 0)
             {
-                await session.SendAsync("Fetch.continueRequest", new { requestId = fetchId }).ConfigureAwait(false);
+                var authorization = _context.AlwaysAuthorization(url);
+                object unchanged = authorization is null
+                    ? new { requestId = fetchId }
+                    : new { requestId = fetchId, headers = HttpHeaders.ToEntries(HttpHeaders.Parse(data.GetProperty("headers")).Where(h => !h.Key.Equals("authorization", StringComparison.OrdinalIgnoreCase)).Append(new KeyValuePair<string, string>("Authorization", authorization))) };
+                await session.SendAsync("Fetch.continueRequest", unchanged).ConfigureAwait(false);
                 return;
             }
 

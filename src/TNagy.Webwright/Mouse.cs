@@ -124,9 +124,9 @@ public sealed class Mouse : IMouse
     {
         for (var count = 1; count <= options.ClickCount; count++)
         {
-            await Dispatch("mousePressed", options.Button, ButtonMask(options.Button), count, cancellationToken, options.Modifiers).ConfigureAwait(false);
+            await Dispatch("mousePressed", options.Button, ButtonMask(options.Button), count, cancellationToken, options.Modifiers.Value).ConfigureAwait(false);
             await Task.Delay(TimeSpan.FromMilliseconds(options.Delay), cancellationToken).ConfigureAwait(false);
-            await Dispatch("mouseReleased", options.Button, 0, count, cancellationToken, options.Modifiers).ConfigureAwait(false);
+            await Dispatch("mouseReleased", options.Button, 0, count, cancellationToken, options.Modifiers.Value).ConfigureAwait(false);
         }
     }
 
@@ -135,8 +135,8 @@ public sealed class Mouse : IMouse
         var sent = new List<Task>();
         for (var count = 1; count <= options.ClickCount; count++)
         {
-            sent.Add(Dispatch("mousePressed", options.Button, ButtonMask(options.Button), count, cancellationToken, options.Modifiers));
-            sent.Add(Dispatch("mouseReleased", options.Button, 0, count, cancellationToken, options.Modifiers));
+            sent.Add(Dispatch("mousePressed", options.Button, ButtonMask(options.Button), count, cancellationToken, options.Modifiers.Value));
+            sent.Add(Dispatch("mouseReleased", options.Button, 0, count, cancellationToken, options.Modifiers.Value));
         }
 
         return sent;

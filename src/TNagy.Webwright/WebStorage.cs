@@ -46,5 +46,15 @@ public sealed class WebStorage
         return entries ?? new Dictionary<string, string>();
     }
 
+    /// <summary>All entries as a list, Playwright's <c>ItemsAsync</c>.</summary>
+    public async Task<IReadOnlyList<WebStorageItem>> ItemsAsync(CancellationToken cancellationToken = default)
+    {
+        var entries = await ToDictionaryAsync(cancellationToken).ConfigureAwait(false);
+        return entries.Select(entry => new WebStorageItem(entry.Key, entry.Value)).ToList();
+    }
+
     private static string Literal(string value) => JsonSerializer.Serialize(value);
 }
+
+/// <summary>One entry of <c>localStorage</c> or <c>sessionStorage</c>, as <see cref="WebStorage.ItemsAsync"/> returns it.</summary>
+public sealed record WebStorageItem(string Name, string Value);

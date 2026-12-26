@@ -232,11 +232,25 @@ public sealed class Route
                 url = overrides.Url,
                 method = overrides.Method,
                 postData = postData is null ? null : Convert.ToBase64String(postData),
-                headers = overrides.Headers is { } headers
-                    ? HttpHeaders.ToEntries(headers.Where(h => !h.Key.Equals("cookie", StringComparison.OrdinalIgnoreCase)))
-                    : null,
+                headers = ContinueHeaders(intercepted, overrides),
             },
             cancellationToken);
+    }
+
+    // The headers to continue with: the overrides, or the request's own headers plus the credentials that are always sent.
+    private static object? ContinueHeaders(InterceptedRequest intercepted, RouteContinueOptions overrides)
+    {
+        if (overrides.Headers is { } headers)
+        {
+            return HttpHeaders.ToEntries(headers.Where(h => !h.Key.Equals("cookie", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        var authorization = intercepted.Manager.AlwaysAuthorization(intercepted.Request.Url);
+        return authorization is null
+            ? null
+            : HttpHeaders.ToEntries(intercepted.Request.Headers
+                .Where(h => !h.Key.Equals("authorization", StringComparison.OrdinalIgnoreCase))
+                .Append(new KeyValuePair<string, string>("Authorization", authorization)));
     }
 
     private static RouteContinueOptions Merge(RouteContinueOptions first, RouteContinueOptions? second) => new()

@@ -135,6 +135,16 @@ public sealed partial class Browser : IBrowser
             throw new ArgumentException("IsMobile, DeviceScaleFactor and ScreenSize need a ViewportSize.", nameof(options));
         }
 
+        if (options.ClientCertificates is { Count: > 0 })
+        {
+            throw new NotSupportedException("ClientCertificates is not supported: this library cannot give Chrome a client certificate.");
+        }
+
+        if (options.RecordVideoFps is { } fps && (fps <= 0 || fps > 120))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), fps, "RecordVideoFps must be from 1 to 120.");
+        }
+
         if (options.StorageState is not null && options.StorageStatePath is not null)
         {
             throw new ArgumentException("Set StorageState or StorageStatePath, not both.", nameof(options));
@@ -164,6 +174,11 @@ public sealed partial class Browser : IBrowser
         if (options.RecordHarPath is { } har)
         {
             context.StartHar(har);
+        }
+
+        if (options.RecordHar is { } recorded)
+        {
+            context.StartHar(recorded.Path, new HarRecordOptions { UrlGlob = recorded.UrlFilter, OmitContent = recorded.Content == HarContentPolicy.Omit });
         }
     }
 
@@ -253,6 +268,7 @@ public sealed partial class Browser : IBrowser
         await Connection.DisposeAsync().ConfigureAwait(false);
         if (_process is not null)
         {
+            DisposeSignals();
             // A persistent profile is given longer to be written out, and is never deleted.
             await _process.ShutdownAsync(TimeSpan.FromSeconds(_ownsUserDataDir ? 5 : 20)).ConfigureAwait(false);
             _process.Dispose();

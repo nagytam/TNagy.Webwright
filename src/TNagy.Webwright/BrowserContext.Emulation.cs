@@ -16,7 +16,10 @@ public sealed partial class BrowserContext
     /// <summary>The proxy this context's traffic goes through, its own or the browser's.</summary>
     private ProxySettings? Proxy => _options.Proxy ?? Browser.Proxy;
 
-    internal bool HasCredentials => _options.HttpCredentials is not null || Proxy?.Username is not null;
+    internal bool StrictSelectors => _options.StrictSelectors;
+
+    internal bool HasCredentials =>
+        _options.HttpCredentials is not null || _options.HttpCredentialsList is { Count: > 0 } || Proxy?.Username is not null;
 
     /// <summary>Replaces the headers sent with every request of the context.</summary>
     public Task SetExtraHttpHeadersAsync(IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken = default)
@@ -102,6 +105,22 @@ public sealed partial class BrowserContext
         return new { userAgent, acceptLanguage = _options.Locale, userAgentMetadata = metadata };
     }
 
+    /// <summary>The Authorization value to send with every request to <paramref name="url"/>, when the first matching credentials use <see cref="HttpCredentialsSend.Always"/>.</summary>
+    internal string? AlwaysAuthorization(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+        {
+            return null;
+        }
+
+        var origin = uri.GetLeftPart(UriPartial.Authority);
+        var all = _options.HttpCredentials is { } first ? new[] { first }.Concat(_options.HttpCredentialsList ?? []) : (_options.HttpCredentialsList ?? []);
+        var match = all.FirstOrDefault(c => c.Origin is null || string.Equals(c.Origin.TrimEnd('/'), origin, StringComparison.OrdinalIgnoreCase));
+        return match is { Send: HttpCredentialsSend.Always }
+            ? "Basic " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(match.Username + ":" + match.Password))
+            : null;
+    }
+
     internal HttpCredentials? CredentialsFor(bool proxy, string origin)
     {
         if (proxy)
@@ -109,10 +128,14 @@ public sealed partial class BrowserContext
             return Proxy is { Username: { } username } settings ? new HttpCredentials(username, settings.Password ?? string.Empty) : null;
         }
 
-        return _options.HttpCredentials is { } credentials
-            && (credentials.Origin is null || string.Equals(credentials.Origin.TrimEnd('/'), origin.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
-            ? credentials
-            : null;
+        if (_options.HttpCredentials is { } credentials
+            && (credentials.Origin is null || string.Equals(credentials.Origin.TrimEnd('/'), origin.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)))
+        {
+            return credentials;
+        }
+
+        return _options.HttpCredentialsList?.FirstOrDefault(candidate =>
+            candidate.Origin is null || string.Equals(candidate.Origin.TrimEnd('/'), origin.TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
     }
 
     // ----- Base URL -----

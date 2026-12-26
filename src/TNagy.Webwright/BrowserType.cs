@@ -54,6 +54,15 @@ public sealed partial class BrowserType : IBrowserType
             Proxy = options.Proxy,
             FakeMedia = options.FakeMedia,
             SlowMo = options.SlowMo,
+            Env = options.Env,
+            IgnoreDefaultArgs = options.IgnoreDefaultArgs,
+            IgnoreAllDefaultArgs = options.IgnoreAllDefaultArgs,
+            ArtifactsDir = options.ArtifactsDir,
+            DownloadsPath = options.DownloadsPath,
+            TracesDir = options.TracesDir,
+            HandleSIGINT = options.HandleSIGINT,
+            HandleSIGTERM = options.HandleSIGTERM,
+            HandleSIGHUP = options.HandleSIGHUP,
         };
         foreach (var argument in options.Args)
         {
@@ -188,13 +197,20 @@ public sealed partial class BrowserType : IBrowserType
         try
         {
             process = await ChromeProcess.StartAsync(
-                executable, arguments, userDataDir, TimeSpan.FromMilliseconds(options.Timeout), cancellationToken).ConfigureAwait(false);
+                executable, arguments, userDataDir, TimeSpan.FromMilliseconds(options.Timeout), cancellationToken, options.Env).ConfigureAwait(false);
 
             var transport = await WebSocketTransport.ConnectAsync(process.WebSocketUrl, cancellationToken).ConfigureAwait(false);
             connection = new CdpConnection(transport);
 
-            var browser = new Browser(connection, process, ownsUserDataDir) { Proxy = options.Proxy, SlowMo = options.SlowMo ?? 0, Selectors = _owner.Selectors };
+            var browser = new Browser(connection, process, ownsUserDataDir)
+            {
+                Proxy = options.Proxy,
+                SlowMo = options.SlowMo ?? 0,
+                Selectors = _owner.Selectors,
+                Paths = new LaunchPaths(options.ArtifactsDir, options.DownloadsPath, options.TracesDir),
+            };
             await browser.InitializeAsync(cancellationToken, persistent).ConfigureAwait(false);
+            browser.RegisterSignals(options.HandleSIGINT, options.HandleSIGTERM, options.HandleSIGHUP);
             _owner.Track(browser);
             return browser;
         }
@@ -218,6 +234,18 @@ public sealed partial class BrowserType : IBrowserType
     // Keep Edge from migrating the fresh profile to a signed-in account and, on macOS, from re-registering itself.
     private const string EdgeDisabledFeatures = "msForceBrowserSigninMigration,msEdgeUpdateLaunchServicesPreferredVersion";
 
+    /// <summary>Whether a default argument is left out by <see cref="BrowserTypeLaunchOptions.IgnoreDefaultArgs"/> or <see cref="BrowserTypeLaunchOptions.IgnoreAllDefaultArgs"/>. The flags the library needs to connect are never left out.</summary>
+    private static bool IsIgnoredDefault(string argument, BrowserTypeLaunchOptions options)
+    {
+        if (argument.StartsWith("--remote-debugging-port=", StringComparison.Ordinal) || argument.StartsWith("--user-data-dir=", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return options.IgnoreAllDefaultArgs
+            || (options.IgnoreDefaultArgs?.Any(name => argument == name || argument.StartsWith(name + "=", StringComparison.Ordinal)) ?? false);
+    }
+
     /// <summary>Adds to --disable-features. Chromium honors only the last occurrence, so existing ones are merged.</summary>
     private static void DisableFeatures(List<string> arguments, string features)
     {
@@ -230,7 +258,7 @@ public sealed partial class BrowserType : IBrowserType
     /// <summary>Builds the command line used to start the browser.</summary>
     internal static IReadOnlyList<string> BuildArguments(BrowserTypeLaunchOptions options, string userDataDir, bool edge = false)
     {
-        var arguments = new List<string>
+        var defaults = new List<string>
         {
             "--remote-debugging-port=0",
             $"--user-data-dir={userDataDir}",
@@ -246,6 +274,7 @@ public sealed partial class BrowserType : IBrowserType
             "--disable-backgrounding-occluded-windows",
             "--disable-renderer-backgrounding",
         };
+        var arguments = defaults.Where(argument => !IsIgnoredDefault(argument, options)).ToList();
 
         if (options.Headless)
         {

@@ -95,7 +95,7 @@ public sealed class ContextTracing
             return;
         }
 
-        var full = Path.GetFullPath(path);
+        var full = Path.GetFullPath(_context.Browser.Paths.ResolveTrace(path));
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         await File.WriteAllTextAsync(full, TraceViewer.Render(session.ToDocument()), cancellationToken).ConfigureAwait(false);
     }

@@ -38,6 +38,20 @@ public sealed class CDPSession : IAsyncDisposable
     /// <summary>Raised once when the session ends: detached, or its page or browser closed.</summary>
     public event Action? Detached;
 
+    /// <summary>Raised for every event of this session, with its method name and parameters. Events arrive only for enabled domains.</summary>
+    public event EventHandler<CDPEvent>? AnyEvent;
+
+    /// <summary>Raised once when the session is closed, because it was detached or its target closed.</summary>
+    public event EventHandler<CDPSession>? Close;
+
+    /// <summary>Returns the handlers for one CDP event name. They run for that event only.</summary>
+    /// <param name="eventName">A protocol event, such as "Network.requestWillBeSent".</param>
+    public CDPSessionEvent Event(string eventName)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(eventName);
+        return new CDPSessionEvent(this, eventName);
+    }
+
     public bool IsDetached => Volatile.Read(ref _detached) == 1;
 
     internal static async Task<CDPSession> CreateAsync(CdpConnection connection, string? targetId, CancellationToken cancellationToken)
@@ -124,7 +138,11 @@ public sealed class CDPSession : IAsyncDisposable
     private void OnEvent(string method, JsonElement parameters)
     {
         var e = new CDPEvent(method, parameters);
-        _events.Post(() => EventReceived?.Invoke(e));
+        _events.Post(() =>
+        {
+            EventReceived?.Invoke(e);
+            AnyEvent?.Invoke(this, e);
+        });
     }
 
     private void OnParentEvent(string method, JsonElement parameters)
@@ -147,12 +165,66 @@ public sealed class CDPSession : IAsyncDisposable
         _session.Abort(method => new TargetClosedException($"Cannot complete \"{method}\": the session is detached."));
         _session.Dispose();
         _browserSession.Dispose();
-        _events.Post(() => Detached?.Invoke());
+        _events.Post(() =>
+        {
+            Detached?.Invoke();
+            EventWaiter.RaiseEvent(Close, this, this);
+        });
     }
 
     private sealed class Subscription(Action dispose) : IDisposable
     {
         public void Dispose() => dispose();
+    }
+}
+
+/// <summary>Handlers for one CDP event name of a <see cref="CDPSession"/>, obtained from <see cref="CDPSession.Event"/>.</summary>
+public sealed class CDPSessionEvent
+{
+    private readonly CDPSession _session;
+    private readonly string _name;
+    private EventHandler<JsonElement>? _onEvent;
+
+    internal CDPSessionEvent(CDPSession session, string name)
+    {
+        _session = session;
+        _name = name;
+    }
+
+    /// <summary>Raised when the named event arrives, with the event's parameters.</summary>
+    public event EventHandler<JsonElement>? OnEvent
+    {
+        add
+        {
+            lock (this)
+            {
+                if (_onEvent is null)
+                {
+                    _session.AnyEvent += Forward;
+                }
+
+                _onEvent += value;
+            }
+        }
+        remove
+        {
+            lock (this)
+            {
+                _onEvent -= value;
+                if (_onEvent is null)
+                {
+                    _session.AnyEvent -= Forward;
+                }
+            }
+        }
+    }
+
+    private void Forward(object? sender, CDPEvent e)
+    {
+        if (e.Method == _name)
+        {
+            _onEvent?.Invoke(this, e.Params);
+        }
     }
 }
 

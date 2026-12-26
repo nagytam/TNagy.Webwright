@@ -44,4 +44,26 @@ public sealed partial class BrowserContext
     internal void RaiseFrameDetached(Frame frame) => EventWaiter.RaiseEvent(FrameDetached, this, frame);
 
     internal void RaiseFrameNavigated(Frame frame) => EventWaiter.RaiseEvent(FrameNavigated, this, frame);
+
+    /// <summary>Raised when a dialog that was open in a page of the context closes.</summary>
+    public event EventHandler<Dialog>? DialogClosed;
+
+    internal void RaiseDialogClosed(Dialog dialog) => EventWaiter.RaiseEvent(DialogClosed, this, dialog);
+
+    /// <summary>Waits for a console message from any page of the context. The page is in <see cref="ConsoleMessage.Page"/>.</summary>
+    public Task<ConsoleMessage> WaitForConsoleMessageAsync(Func<ConsoleMessage, bool>? predicate = null, double? timeout = null, CancellationToken cancellationToken = default) =>
+        ConsoleWaiter(predicate, null, timeout, cancellationToken);
+
+    /// <summary>Runs <paramref name="action"/> and waits for a console message it causes in any page of the context.</summary>
+    public Task<ConsoleMessage> RunAndWaitForConsoleMessageAsync(Func<Task> action, Func<ConsoleMessage, bool>? predicate = null, double? timeout = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return ConsoleWaiter(predicate, action, timeout, cancellationToken);
+    }
+
+    private Task<ConsoleMessage> ConsoleWaiter(Func<ConsoleMessage, bool>? predicate, Func<Task>? action, double? timeout, CancellationToken cancellationToken)
+    {
+        var (subscribe, unsubscribe) = EventWaiter.Adapt<ConsoleMessage>(h => Console += h, h => Console -= h);
+        return Matching(subscribe, unsubscribe, predicate ?? (_ => true), action, timeout ?? DefaultTimeout, "waiting for a console message", cancellationToken);
+    }
 }

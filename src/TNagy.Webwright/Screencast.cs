@@ -59,13 +59,16 @@ public sealed class ScreencastSize
 /// <summary>Options for <see cref="IScreencast.StartAsync"/>.</summary>
 public sealed class ScreencastStartOptions
 {
-    /// <summary>Frame rate of a video file. Not used: this library does not write video files for screencasts.</summary>
+    /// <summary>Frame rate of the video file written to <see cref="Path"/>. Defaults to 25.</summary>
     public int? Fps { get; set; }
 
     /// <summary>Receives each frame, in order.</summary>
     public Func<ScreencastFrame, Task>? OnFrame { get; set; }
 
-    /// <summary>A video file to write. Not supported by this library; use <see cref="OnFrame"/>.</summary>
+    /// <summary>
+    /// A video file to write: .webm (VP9) or .mp4 (H.264). Needs ffmpeg on the PATH, or at the path in the WEBWRIGHT_FFMPEG
+    /// environment variable. Frames are written at <see cref="Fps"/>, so a slow page yields a shorter, not a slowed, video.
+    /// </summary>
     public string? Path { get; set; }
 
     /// <summary>JPEG quality, from 0 to 100. Defaults to 80.</summary>
@@ -161,30 +164,41 @@ public sealed class Screencast : IScreencast
     private ScreencastShowActionsOptions? _actions;
     private bool _actionsHidden;
     private bool _overlaysHidden;
+    private FfmpegVideoWriter? _video;
 
     internal Screencast(Page page) => _page = page;
 
     public async Task<IAsyncDisposable> StartAsync(ScreencastStartOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (options.Path is not null)
+        if (options.OnFrame is null && options.Path is null)
         {
-            throw new NotSupportedException("Writing a screencast to a video file is not supported. Use OnFrame, or Page.Video for an AVI recording.");
+            throw new ArgumentException("Set OnFrame or Path to receive the frames.", nameof(options));
         }
 
-        if (options.OnFrame is null)
-        {
-            throw new ArgumentException("Set OnFrame to receive the frames.", nameof(options));
-        }
+        // Starting the encoder first means a missing ffmpeg or an unsupported extension fails before the capture starts.
+        var video = options.Path is { } path ? FfmpegVideoWriter.Start(path, options.Fps ?? 25) : null;
+        Func<ScreencastFrame, Task>? callback = video is null
+            ? options.OnFrame
+            : async frame =>
+            {
+                await video.WriteAsync(frame.Data).ConfigureAwait(false);
+                if (options.OnFrame is { } handler)
+                {
+                    await handler(frame).ConfigureAwait(false);
+                }
+            };
 
         lock (_sync)
         {
             if (_onFrame is not null)
             {
+                _ = video?.DisposeAsync();
                 throw new WebwrightException("The screencast is already running.");
             }
 
-            _onFrame = options.OnFrame;
+            _onFrame = callback;
+            _video = video;
         }
 
         _page.ScreencastFrameReceived += OnFrame;
@@ -208,9 +222,17 @@ public sealed class Screencast : IScreencast
         catch
         {
             _page.ScreencastFrameReceived -= OnFrame;
+            FfmpegVideoWriter? failed;
             lock (_sync)
             {
                 _onFrame = null;
+                failed = _video;
+                _video = null;
+            }
+
+            if (failed is not null)
+            {
+                await failed.DisposeAsync().ConfigureAwait(false);
             }
 
             throw;
@@ -222,9 +244,21 @@ public sealed class Screencast : IScreencast
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
         _page.ScreencastFrameReceived -= OnFrame;
+        Task delivery;
+        FfmpegVideoWriter? video;
         lock (_sync)
         {
             _onFrame = null;
+            delivery = _delivery;
+            video = _video;
+            _video = null;
+        }
+
+        if (video is not null)
+        {
+            // Frames still queued must reach the file before it is finished.
+            await delivery.ConfigureAwait(false);
+            await video.CompleteAsync().ConfigureAwait(false);
         }
 
         if (_startedCapture)
