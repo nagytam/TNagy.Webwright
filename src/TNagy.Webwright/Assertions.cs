@@ -18,6 +18,9 @@ public static class Assertions
     /// <summary>Default timeout in milliseconds for assertions (Playwright's default is 5 seconds).</summary>
     public static double DefaultTimeout { get; set; } = 5_000;
 
+    /// <summary>Sets <see cref="DefaultTimeout"/>, in milliseconds, as Playwright's <c>SetDefaultExpectTimeout</c> does.</summary>
+    public static void SetDefaultExpectTimeout(double milliseconds) => DefaultTimeout = milliseconds;
+
     /// <summary>Assertions about the located element; each retries until it holds or times out.</summary>
     public static LocatorAssertions Expect(Locator locator)
     {
@@ -318,6 +321,29 @@ public sealed partial class LocatorAssertions
             var count = await _locator.CountAsync(ct).ConfigureAwait(false);
             return (count == expected, count.ToString());
         }, cancellationToken);
+
+    /// <summary>The element has this class among its classes; it may have others.</summary>
+    public Task ToContainClassAsync(string expectedClass, double? timeout = null, CancellationToken cancellationToken = default) =>
+        ToContainClassAsync(new[] { expectedClass }, timeout, cancellationToken);
+
+    /// <summary>The element has every one of these classes; it may have others.</summary>
+    public Task ToContainClassAsync(IEnumerable<string> expectedClasses, double? timeout = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expectedClasses);
+        var expected = expectedClasses.ToArray();
+        return Verify($"toContainClass({string.Join(", ", expected.Select(c => $"\"{c}\""))})", timeout, async ct =>
+        {
+            var (found, classes) = await _locator.ReadAsync(
+                (el, token) => el.CallValueAsync<string>("function(){ return this.getAttribute('class') || ''; }", token), ct).ConfigureAwait(false);
+            if (!found)
+            {
+                return (null, "element not found");
+            }
+
+            var tokens = (classes ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return (expected.All(c => tokens.Contains(c)), $"\"{classes}\"");
+        }, cancellationToken);
+    }
 
     /// <summary>One of the element's classes is this one; it may have others.</summary>
     public Task ToHaveClassAsync(string expectedClass, double? timeout = null, CancellationToken cancellationToken = default) =>
@@ -647,6 +673,22 @@ public sealed partial class PageAssertions
 
     /// <summary>The same assertions, expecting the opposite.</summary>
     public PageAssertions Not => new(_page, !_negated, _soft);
+
+    /// <summary>The page's aria snapshot, taken from the html element, matches the template.</summary>
+    public Task ToMatchAriaSnapshotAsync(string template, double? timeout = null, CancellationToken cancellationToken = default)
+    {
+        var expected = Internal.AriaSnapshot.Parse(template);
+        return Verify($"toMatchAriaSnapshot({template.Replace('\n', ' ')})", timeout, async ct =>
+        {
+            var actual = await _page.Locator("html").AriaTreeOrNullAsync(ct).ConfigureAwait(false);
+            if (actual is null)
+            {
+                return (null, "element not found");
+            }
+
+            return (Internal.AriaSnapshot.Matches(expected, actual), Internal.AriaSnapshot.Format(actual));
+        }, cancellationToken);
+    }
 
     /// <summary>The title of the document equals or matches.</summary>
     public Task ToHaveTitleAsync(string expected, double? timeout = null, CancellationToken cancellationToken = default) =>

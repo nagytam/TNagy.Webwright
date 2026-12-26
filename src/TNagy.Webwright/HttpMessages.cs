@@ -9,7 +9,7 @@ namespace TNagy.Webwright;
 /// A request made by a page, popup, frame or worker. See <see cref="TNagy.Webwright.Page.Request"/>.
 /// Each hop of a redirect chain is its own request.
 /// </summary>
-public sealed class Request
+public sealed partial class Request
 {
     private readonly Func<double> _timeout;
 

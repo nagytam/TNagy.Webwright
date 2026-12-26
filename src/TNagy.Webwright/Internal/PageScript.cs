@@ -355,10 +355,28 @@ internal static class PageScript
   const ARIA_GENERIC = new Set(['generic', 'none', 'presentation']);
   const ARIA_STATES = ['checked', 'disabled', 'expanded', 'pressed', 'selected', 'level'];
   // The nodes an element contributes: its own role with its children, or just its children when it has no role.
-  const ariaNodes = (el) => {
+  // Element references of the AI snapshot mode: "e1", "e2", ... per document, for the ref locator step.
+  const refOfElement = new WeakMap();
+  const elementOfRef = new Map();
+  let refCount = 0;
+  const refFor = (el) => {
+    let ref = refOfElement.get(el);
+    if (!ref) {
+      ref = 'e' + (++refCount);
+      refOfElement.set(el, ref);
+      elementOfRef.set(ref, new WeakRef(el));
+    }
+    return ref;
+  };
+  const connectedElementForRef = (ref) => {
+    const target = elementOfRef.get(ref)?.deref();
+    return target && target.isConnected ? target : null;
+  };
+
+  const ariaNodes = (el, withRefs) => {
     if (isHiddenForAria(el)) return [];
     const children = [];
-    for (const child of el.children) children.push(...ariaNodes(child));
+    for (const child of el.children) children.push(...ariaNodes(child, withRefs));
     const role = roleOf(el);
     if (!role || ARIA_GENERIC.has(role)) return children;
     const attrs = {};
@@ -366,7 +384,9 @@ internal static class PageScript
       const value = stateValue(el, key);
       if (value !== null && value !== 'false') attrs[key] = value;
     }
-    return [{ role, name: accName(el), attrs, children }];
+    const node = { role, name: accName(el), attrs, children };
+    if (withRefs) node.ref = refFor(el);
+    return [node];
   };
 
   // The text of the element that aria-errormessage points to, while the element is marked invalid.
@@ -527,6 +547,11 @@ internal static class PageScript
         const engine = customEngine(step.engine, step.source);
         return collect(current, (root) => engine.queryAll(root, step.value));
       }
+      case 'ref':
+        return collect(current, (root) => {
+          const target = connectedElementForRef(step.value);
+          return target && (root === document || root.contains(target)) ? [target] : [];
+        });
       case 'css':
         return collect(current, (root) => queryCss(root, step.value));
       case 'xpath':
@@ -841,7 +866,7 @@ internal static class PageScript
 
     text: textOf,
 
-    ariaSnapshot: (el) => ariaNodes(el),
+    ariaSnapshot: (el, withRefs) => ariaNodes(el, !!withRefs),
 
     errorMessage,
 
@@ -856,9 +881,9 @@ internal static class PageScript
       };
     },
 
-    async point(el, position, checkStable) {
-      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-      if (position) revealPosition(el, () => targetPoint(el, position));
+    async point(el, position, checkStable, scroll = true) {
+      if (scroll) el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+      if (position && scroll) revealPosition(el, () => targetPoint(el, position));
       const stable = !checkStable || await isStable(el);
       const { x, y } = targetPoint(el, position);
       const hit = hitTest(x, y);
@@ -866,13 +891,13 @@ internal static class PageScript
     },
 
     // Maps a point of an iframe's document into this document, scrolling it into view and hit testing the iframe.
-    async framePoint(frame, x, y, checkStable) {
+    async framePoint(frame, x, y, checkStable, scroll = true) {
       const stable = !checkStable || await isStable(frame);
       const at = () => {
         const m = frameMetrics(frame);
         return { x: m.x + x * m.sx, y: m.y + y * m.sy };
       };
-      revealPosition(frame, at);
+      if (scroll) revealPosition(frame, at);
       await nextFrame();
       const p = at();
       const hit = hitTest(p.x, p.y);

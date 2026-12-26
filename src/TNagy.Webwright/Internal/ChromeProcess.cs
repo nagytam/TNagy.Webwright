@@ -27,7 +27,8 @@ internal sealed class ChromeProcess : IDisposable
         IReadOnlyList<string> arguments,
         string userDataDir,
         TimeSpan timeout,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -37,6 +38,14 @@ internal sealed class ChromeProcess : IDisposable
             RedirectStandardOutput = true,
             CreateNoWindow = true,
         };
+        if (environment is not null)
+        {
+            startInfo.Environment.Clear();
+            foreach (var (name, value) in environment)
+            {
+                startInfo.Environment[name] = value;
+            }
+        }
         foreach (var argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
@@ -144,6 +153,9 @@ internal sealed class ChromeProcess : IDisposable
             }
         }
     }
+
+    /// <summary>Kills the browser now. Used by the signal handlers, which must not wait.</summary>
+    internal void KillNow() => Kill(_process);
 
     private static void Kill(Process process)
     {

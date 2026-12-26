@@ -322,7 +322,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
         options ??= new ClickOptions();
         await PerformAsync("click", options.Timeout, options.Force ? null : ActionableReadiness, async (el, ct) =>
         {
-            var point = await el.PointAsync(options.Position, checkStable: !options.Force, ct).ConfigureAwait(false);
+            var point = await el.PointAsync(options.Position, checkStable: !options.Force, ct, scroll: options.Scroll != ScrollMode.None).ConfigureAwait(false);
             if (!options.Force && point.Blocker is { } blocker)
             {
                 return Attempt<bool>.Pending(blocker);
@@ -348,7 +348,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
                 Force = options?.Force ?? false,
                 ClickCount = 2,
                 Button = click?.Button ?? MouseButton.Left,
-                Modifiers = click?.Modifiers ?? KeyModifiers.None,
+                Modifiers = click?.Modifiers.Value ?? KeyModifiers.None,
                 Position = click?.Position,
                 Trial = click?.Trial ?? false,
                 Delay = click?.Delay ?? 0,
@@ -362,7 +362,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
         options ??= new ActionOptions();
         await PerformAsync("hover", options.Timeout, options.Force ? null : VisibleReadiness, async (el, ct) =>
         {
-            var point = await el.PointAsync(null, checkStable: !options.Force, ct).ConfigureAwait(false);
+            var point = await el.PointAsync(null, checkStable: !options.Force, ct, scroll: options.Scroll != ScrollMode.None).ConfigureAwait(false);
             if (!options.Force && point.Blocker is { } blocker)
             {
                 return Attempt<bool>.Pending(blocker);
@@ -394,7 +394,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
         {
             await PerformAsync("drag", options.Timeout, options.Force ? null : ActionableReadiness, async (el, ct) =>
             {
-                var point = await el.PointAsync(options.SourcePosition, checkStable: !options.Force, ct).ConfigureAwait(false);
+                var point = await el.PointAsync(options.SourcePosition, checkStable: !options.Force, ct, scroll: options.Scroll != ScrollMode.None).ConfigureAwait(false);
                 if (!options.Force && point.Blocker is { } blocker)
                 {
                     return Attempt<bool>.Pending(blocker);
@@ -419,7 +419,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
 
             await target.PerformAsync("drop on", options.Timeout, options.Force ? null : VisibleReadiness, async (el, ct) =>
             {
-                var point = await el.PointAsync(options.TargetPosition, checkStable: !options.Force, ct).ConfigureAwait(false);
+                var point = await el.PointAsync(options.TargetPosition, checkStable: !options.Force, ct, scroll: options.Scroll != ScrollMode.None).ConfigureAwait(false);
                 if (!options.Force && point.Blocker is { } blocker)
                 {
                     return Attempt<bool>.Pending(blocker);
@@ -450,7 +450,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
         options ??= new ActionOptions();
         await PerformAsync("tap", options.Timeout, options.Force ? null : ActionableReadiness, async (el, ct) =>
         {
-            var point = await el.PointAsync(null, checkStable: !options.Force, ct).ConfigureAwait(false);
+            var point = await el.PointAsync(null, checkStable: !options.Force, ct, scroll: options.Scroll != ScrollMode.None).ConfigureAwait(false);
             if (!options.Force && point.Blocker is { } blocker)
             {
                 return Attempt<bool>.Pending(blocker);
@@ -527,9 +527,16 @@ public sealed partial class Locator : ILocatorScope, ILocator
     /// Use it to assert structure with <see cref="LocatorAssertions.ToMatchAriaSnapshotAsync(string, double?, CancellationToken)"/>.
     /// </summary>
     public Task<string> AriaSnapshotAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
+        AriaSnapshotAsync(AriaSnapshotMode.Default, timeout, cancellationToken);
+
+    /// <summary>
+    /// The ARIA snapshot of the element. <see cref="AriaSnapshotMode.Ai"/> adds an element reference, such as [ref=e2], to
+    /// each node, for use with <see cref="Page.GetByRef"/>.
+    /// </summary>
+    public Task<string> AriaSnapshotAsync(AriaSnapshotMode mode, double? timeout = null, CancellationToken cancellationToken = default) =>
         PerformAsync("aria snapshot", timeout, null, async (el, ct) =>
         {
-            var nodes = await el.CallValueAsync<List<AriaNode>>("function(){ return window.__webwright.ariaSnapshot(this); }", ct).ConfigureAwait(false);
+            var nodes = await el.CallValueAsync<List<AriaNode>>(AriaJson.AriaScript(mode), ct).ConfigureAwait(false);
             return Attempt<string>.Done(AriaSnapshot.Format(nodes ?? new List<AriaNode>()));
         }, cancellationToken);
 
@@ -618,7 +625,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
                 return Attempt<bool>.Done(true);
             }
 
-            var point = await el.PointAsync(null, checkStable: !options.Force, ct).ConfigureAwait(false);
+            var point = await el.PointAsync(null, checkStable: !options.Force, ct, scroll: options.Scroll != ScrollMode.None).ConfigureAwait(false);
             if (!options.Force && point.Blocker is { } blocker)
             {
                 return Attempt<bool>.Pending(blocker);
@@ -695,7 +702,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
     public Task WaitForAsync(WaitForOptions? options = null, CancellationToken cancellationToken = default)
     {
         options ??= new WaitForOptions();
-        var state = options.State;
+        var state = options.State.Value;
         return Waiter.PollAsync(
             ct => SafeAsync(async token =>
             {
@@ -729,7 +736,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
     // ----- Internals shared with assertions -----
 
     /// <summary>Returns the element state, or null when no element matches. Throws in strict mode when several match.</summary>
-    internal async Task<ElementState?> InspectOrNullAsync(CancellationToken cancellationToken)
+    internal async Task<ElementSnapshot?> InspectOrNullAsync(CancellationToken cancellationToken)
     {
         var (count, element) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
         using var owned = Lease(element);
@@ -885,7 +892,7 @@ public sealed partial class Locator : ILocatorScope, ILocator
     private async Task<T> PerformAsync<T>(
         string action,
         double? timeout,
-        Func<ElementState, string?>? readiness,
+        Func<ElementSnapshot, string?>? readiness,
         Func<ElementHandle, CancellationToken, Task<Attempt<T>>> perform,
         CancellationToken cancellationToken,
         string? tracedName = null,
@@ -974,21 +981,21 @@ public sealed partial class Locator : ILocatorScope, ILocator
         }
     }
 
-    private static string? VisibleReadiness(ElementState s) => s.Visible ? null : "element is not visible";
+    private static string? VisibleReadiness(ElementSnapshot s) => s.Visible ? null : "element is not visible";
 
-    private static string? EnabledReadiness(ElementState s) => s.Enabled ? null : "element is not enabled";
+    private static string? EnabledReadiness(ElementSnapshot s) => s.Enabled ? null : "element is not enabled";
 
-    private static string? ActionableReadiness(ElementState s) =>
+    private static string? ActionableReadiness(ElementSnapshot s) =>
         !s.Visible ? "element is not visible" : !s.Enabled ? "element is not enabled" : null;
 
-    private static string? EditableReadiness(ElementState s) =>
+    private static string? EditableReadiness(ElementSnapshot s) =>
         !s.Visible ? "element is not visible" : !s.Enabled ? "element is not enabled" : !s.Editable ? "element is not editable" : null;
 }
 
 /// <summary>A snapshot of an element's state, read in the page.</summary>
-internal sealed record ElementState(bool Attached, bool Visible, bool Enabled, bool Editable, bool Checked, string? Value)
+internal sealed record ElementSnapshot(bool Attached, bool Visible, bool Enabled, bool Editable, bool Checked, string? Value)
 {
-    public static ElementState Parse(JsonElement value) => new(
+    public static ElementSnapshot Parse(JsonElement value) => new(
         value.GetProperty("attached").GetBoolean(),
         value.GetProperty("visible").GetBoolean(),
         value.GetProperty("enabled").GetBoolean(),

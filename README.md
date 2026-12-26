@@ -297,7 +297,7 @@ listed in step 4.
 | `PageScreenshotOptions`, `LocatorScreenshotOptions` | `ScreenshotOptions` |
 | `…GetByRoleOptions` | `GetByRoleOptions` |
 | `LocatorFilterOptions` | `FilterOptions` |
-| `LocatorWaitForOptions`, `PageWaitForSelectorOptions` | `WaitForOptions`, with `WaitForState` for `WaitForSelectorState` |
+| `LocatorWaitForOptions`, `PageWaitForSelectorOptions` | `WaitForOptions`; `State` takes `WaitForSelectorState` or `WaitForState` |
 | `LocatorAssertionsTo…Options`, `PageAssertionsTo…Options` | `AssertionOptions` |
 | `TracingStartOptions` | `ContextTracingOptions` |
 | `BrowserTypeLaunchOptions`, `BrowserNewContextOptions`, `RouteFulfillOptions` | Unchanged names |
@@ -314,8 +314,8 @@ listed in step 4.
 | `SetViewportSizeAsync(800, 600)` | `SetViewportSizeAsync(new ViewportSize(800, 600))` |
 | `ViewportSize.NoViewport` | `null` |
 | `Position = new() { X = 1, Y = 2 }` | `Position = new(1, 2)` |
-| `Modifiers = new[] { KeyboardModifier.Shift }` | `Modifiers = KeyModifiers.Shift` (combine with `\|`) |
-| `WaitForURLAsync(...)` | `WaitForUrlAsync(...)`. This is a deliberate difference from Playwright's name, kept for consistency with the other .NET method names here. Same arguments: string, `Regex` or predicate. |
+| `Modifiers = new[] { KeyboardModifier.Shift }` | Works as is. `Modifiers = KeyModifiers.Shift` (combine with `\|`) works too |
+| `WaitForURLAsync(...)` on a page or a frame | `WaitForUrlAsync(...)`. This is a deliberate difference from Playwright's name, kept for consistency with the other .NET method names here. Same arguments: string, `Regex` or predicate. |
 | `SetExtraHTTPHeadersAsync(...)` on a page or context | `SetExtraHttpHeadersAsync(...)`. This is a deliberate difference from Playwright's name, kept for the same reason. |
 | `Keyboard.PressAsync(key, new() { Delay = 100 })` | `Keyboard.PressAsync(key, delayMs: 100)` |
 | `Keyboard.TypeAsync(text, new() { Delay = 100 })` | `Keyboard.TypeAsync(text, delayMs: 100)` |
@@ -325,7 +325,7 @@ listed in step 4.
 | `webSocketRoute.CloseAsync(...)` | `Close(...)` |
 | `playwright.Firefox`, `playwright.Webkit`, `browserType.ExecutablePath` | Not available (Chromium only) |
 | `page.RouteFromHARAsync`, `context.RouteFromHARAsync` | Not available: use `Route` with the recorded responses |
-| `page.CancelPickLocatorAsync`, `page.GetByRef`, `frame.WaitForURLAsync` | Not available |
+| `page.CancelPickLocatorAsync` | Not available |
 | `locator.Locator(selector)` on a `Locator` | Works here too, through the `LocatorExtensions.Locator` extension; `Locate(selector)` is the class's own name, and both behave the same |
 
 For example, this Playwright code:
@@ -428,6 +428,11 @@ Other changes:
   `Frame.FrameElementAsync` (the iframe element in the parent frame).
 - `Page` waits and shortcuts that were on the class only are also declared on `IPage`.
 - `Locator.DropAsync(DropPayload, LocatorDropOptions)` simulates dropping files, file paths or clipboard data.
+- `Assertions.SetDefaultExpectTimeout`, `LocatorAssertions.ToContainClassAsync` (the element has these classes among others),
+  `WebStorage.ItemsAsync` (of the new `WebStorageItem`), `FrameLocator.FrameLocator(selector)` (an extension, since C#
+  does not allow a member named like its own type), `Frame.WaitForUrlAsync`, `BrowserContext.IsClosed`,
+  `BrowserContext.SetDefaultNavigationTimeout` (a page's own `SetDefaultNavigationTimeout` takes precedence),
+  `BrowserContext.DialogClosed`, and `BrowserContext.WaitForConsoleMessageAsync` with its `RunAndWait` form.
 - `Locator.AriaSnapshotJSONAsync` and `Page.AriaSnapshotJSONAsync` return the aria tree as a JSON list.
 - `Page.Screencast` (`IScreencast`): `StartAsync` with `OnFrame`, overlays, chapters and action annotations.
 - `Page.Webmcp` and `Frame.Webmcp` (`IWebMCP`): `ToolsAsync` and `CallToolAsync`.
@@ -569,22 +574,28 @@ pages opened later. Messages the page sends before `OnMessage` is set are kept a
   `Mouse` calls, and `Keyboard.PressAsync` and `TypeAsync` take a `delayMs` parameter instead of options.
 - A frame's navigation waits for its document to be complete, whatever `WaitUntilState` is passed to
   `Frame.GotoAsync` or `Frame.WaitForNavigationAsync`.
-- Not implemented from Playwright's surface: `ElementHandle.WaitForElementStateAsync`,
-  `ElementHandle.WaitForSelectorAsync`, `Page.GetByRef`, `Request.SizesAsync`, `Request.Timing`, and the `JsonElement`
-  overloads of the evaluate methods.
-- Also missing, found by comparing the public API with Microsoft.Playwright 1.66.1: `Page.RouteFromHARAsync` and
-  `BrowserContext.RouteFromHARAsync` (replaying a HAR file), `BrowserContext.SetHTTPCredentialsAsync` (use the
-  `HttpCredentials` context option), `BrowserContext.SetDefaultNavigationTimeout`, `BrowserContext.IsClosed`,
-  `BrowserContext.WaitForConsoleMessageAsync` and its `RunAndWait` form, `BrowserContext.DialogClosed`,
-  `Frame.WaitForURLAsync` (`IFrame` has `WaitForSelectorAsync` but no URL wait), `ConsoleMessage.Args` and
-  `ConsoleMessage.Worker`, `CDPSession.Close` and its `Event`/`AnyEvent` events, `Browser.BrowserType`,
+- Not implemented from Playwright's surface: the `JsonElement` overloads of the evaluate methods.
+- Also missing, found by comparing the public API with Microsoft.Playwright 1.66.1: `BrowserContext.SetHTTPCredentialsAsync`
+  (use the `HttpCredentials` or `HttpCredentialsList` context option), `Browser.BrowserType`,
   `Browser.Context`, `Browser.BindAsync` and `UnbindAsync`, `Cookie.PartitionKey`,
-  `HttpCredentials.Send`, `VirtualCredential.Id` and `PublicKey`, `CancelPickLocatorAsync`, and the `Debugger` API.
+  `VirtualCredential.Id` and `PublicKey`, `CancelPickLocatorAsync`, and the `Debugger` API.
   Code that uses any of these will not compile. The compiler finds them; use the replacement in the table above where
   there is one, and otherwise keep that part of the code on Playwright.
-- Screencasts deliver JPEG frames and annotations, but `ScreencastStartOptions.Path` throws `NotSupportedException`:
-  video files need an encoder for `.webm` or `.mp4`, and `Page.Video` writes AVI.
-- Aria snapshots as JSON (`AriaSnapshotJSONAsync`) cannot use `Boxes` or `AriaSnapshotMode.Ai`; both throw
+- `StrictSelectors` defaults to true here, where Playwright defaults to false. Locators are always strict; the page methods that take a
+  selector (`Page.ClickAsync` and the like) are strict by default too, so existing code keeps its behaviour. Set it to false for the first match.
+- `ClientCertificates` throws `NotSupportedException`: this library cannot give Chrome a client certificate.
+- `ScrollMode.None` skips scrolling the element into view. Iframe ancestors are not scrolled either, so a point outside the viewport is not hit.
+- `HandleSIGINT`, `HandleSIGTERM` and `HandleSIGHUP` default to true, as in Playwright: a signal closes the browser, then the process ends with the signal's default action.
+- `ArtifactsDir` is the default for downloads and for relative trace paths; `DownloadsPath` and `TracesDir` override it. Video directories come from `RecordVideoDir`, not `ArtifactsDir`.
+- `GetByRef` resolves refs in the main document, against the latest `AriaSnapshotMode.Ai` snapshot. Refs of iframe content are not produced.
+- `RouteFromHARAsync` replays a HAR file with a glob `UrlFilter` only (no regular expressions). `RouteFromHarOptions.Update`
+  throws `NotSupportedException`.
+- `RecordHarOptions.Mode` is accepted for compatibility and is not applied: recordings are always full.
+- Request header sizes in `Request.SizesAsync` are estimates from the header text, not bytes read from the socket.
+- Screencasts write `.webm` (VP9) or `.mp4` (H.264) through `ffmpeg`, found on the PATH or at `WEBWRIGHT_FFMPEG`. Without
+  ffmpeg, or for another extension, `ScreencastStartOptions.Path` throws `NotSupportedException` before capture starts.
+  `Page.Video` still writes AVI without ffmpeg.
+- Aria snapshots as JSON (`AriaSnapshotJSONAsync`) cannot use `Boxes`; it throws
   `NotSupportedException`.
 - WebMCP needs the browser's `navigator.modelContext`. Chrome 159, the one tested, does not provide it, so
   `Webmcp.ToolsAsync` throws there. Tools the page registers before the library first sees the page are not listed.

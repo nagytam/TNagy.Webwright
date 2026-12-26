@@ -61,6 +61,9 @@ public sealed partial class Frame : ILocatorScope, IFrame
     /// <summary>Creates a locator for elements in this frame.</summary>
     public Locator Locator(string selector) => Root().Locate(selector);
 
+    // The page methods that take a selector act on one element. A strict context fails when several match; otherwise the first is used.
+    internal Locator Target(string selector) => Page.Context.StrictSelectors ? Locator(selector) : Locator(selector).First;
+
     /// <summary>Enters an iframe of this frame.</summary>
     public FrameLocator FrameLocator(string selector) => Locator(selector).ContentFrame;
 
@@ -160,6 +163,31 @@ public sealed partial class Frame : ILocatorScope, IFrame
     /// <summary>Waits until the frame's document has loaded.</summary>
     public Task WaitForLoadStateAsync(double? timeout = null, CancellationToken cancellationToken = default) =>
         WaitForFunctionAsync("document.readyState === 'complete'", timeout, cancellationToken);
+
+    /// <summary>Waits until the frame's URL equals <paramref name="url"/> exactly.</summary>
+    public Task WaitForUrlAsync(string url, double? timeout = null, CancellationToken cancellationToken = default)
+    {
+        var expected = Page.Context.ResolveUrl(url);
+        return WaitForUrlAsync(candidate => candidate == expected, $"waiting for URL \"{url}\"", timeout, cancellationToken);
+    }
+
+    /// <summary>Waits until the frame's URL matches <paramref name="url"/>.</summary>
+    public Task WaitForUrlAsync(Regex url, double? timeout = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        return WaitForUrlAsync(url.IsMatch, $"waiting for URL matching {url}", timeout, cancellationToken);
+    }
+
+    /// <summary>Waits until a predicate returns true for the frame's URL.</summary>
+    public Task WaitForUrlAsync(Func<string, bool> predicate, double? timeout = null, CancellationToken cancellationToken = default) =>
+        WaitForUrlAsync(predicate, "waiting for URL predicate", timeout, cancellationToken);
+
+    private Task WaitForUrlAsync(Func<string, bool> predicate, string description, double? timeout, CancellationToken cancellationToken) =>
+        Waiter.PollAsync(
+            _ => Task.FromResult(predicate(Url) ? Attempt<bool>.Done(true) : Attempt<bool>.Pending($"URL is \"{Url}\"")),
+            timeout ?? Page.DefaultTimeout,
+            description,
+            cancellationToken);
 
     /// <summary>The title of the document.</summary>
     public async Task<string> TitleAsync(CancellationToken cancellationToken = default) =>

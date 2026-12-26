@@ -358,17 +358,17 @@ public sealed partial class Page
 
     /// <inheritdoc cref="Locator.SetInputFilesAsync(string, double?, CancellationToken)"/>
     public Task SetInputFilesAsync(string selector, string path, CancellationToken cancellationToken = default) =>
-        Locator(selector).SetInputFilesAsync(path, null, cancellationToken);
+        Target(selector).SetInputFilesAsync(path, null, cancellationToken);
 
     /// <inheritdoc cref="Locator.SetInputFilesAsync(string, double?, CancellationToken)"/>
     public Task SetInputFilesAsync(string selector, IEnumerable<string> paths, CancellationToken cancellationToken = default) =>
-        Locator(selector).SetInputFilesAsync(paths, null, cancellationToken);
+        Target(selector).SetInputFilesAsync(paths, null, cancellationToken);
 
     /// <inheritdoc cref="Locator.SetInputFilesAsync(FilePayload, double?, CancellationToken)"/>
     public Task SetInputFilesAsync(string selector, FilePayload file, CancellationToken cancellationToken = default) =>
-        Locator(selector).SetInputFilesAsync(file, null, cancellationToken);
+        Target(selector).SetInputFilesAsync(file, null, cancellationToken);
 
     /// <inheritdoc cref="Locator.SetInputFilesAsync(FilePayload, double?, CancellationToken)"/>
     public Task SetInputFilesAsync(string selector, IEnumerable<FilePayload> files, CancellationToken cancellationToken = default) =>
-        Locator(selector).SetInputFilesAsync(files, null, cancellationToken);
+        Target(selector).SetInputFilesAsync(files, null, cancellationToken);
 }

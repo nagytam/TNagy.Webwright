@@ -30,6 +30,28 @@ public sealed class Tracing
 
     public bool IsRecording { get; private set; }
 
+    /// <summary>Starts a trace chunk. Chunks and groups record the whole context, through <see cref="BrowserContext.Tracing"/>.</summary>
+    public Task StartChunkAsync(ContextTracingOptions? options = null, CancellationToken cancellationToken = default) =>
+        _page.Context.Tracing.StartChunkAsync(options, cancellationToken);
+
+    /// <summary>Ends the trace chunk and writes it to <paramref name="path"/>, as <see cref="ContextTracing.StopChunkAsync"/> does.</summary>
+    public Task StopChunkAsync(string? path = null, CancellationToken cancellationToken = default) =>
+        _page.Context.Tracing.StopChunkAsync(path, cancellationToken);
+
+    /// <summary>Opens a named group in the context's trace; dispose the result to close it.</summary>
+    public Task<IAsyncDisposable> GroupAsync(string name, TracingGroupOptions? options = null, CancellationToken cancellationToken = default) =>
+        _page.Context.Tracing.GroupAsync(name, options, cancellationToken);
+
+    /// <summary>Closes the innermost group of the context's trace.</summary>
+    public Task GroupEndAsync(CancellationToken cancellationToken = default) => _page.Context.Tracing.GroupEndAsync(cancellationToken);
+
+    /// <summary>Records the network of the context to a HAR file until <see cref="StopHarAsync"/>.</summary>
+    public Task StartHarAsync(string path, HarRecordOptions? options = null, CancellationToken cancellationToken = default) =>
+        _page.Context.Tracing.StartHarAsync(path, options, cancellationToken);
+
+    /// <summary>Stops the HAR recording and writes the file.</summary>
+    public Task StopHarAsync(CancellationToken cancellationToken = default) => _page.Context.Tracing.StopHarAsync(cancellationToken);
+
     public async Task StartAsync(TracingOptions? options = null, CancellationToken cancellationToken = default)
     {
         if (IsRecording)
@@ -63,7 +85,9 @@ public sealed class Tracing
         var bytes = await ReadStreamAsync(handle, cancellationToken).ConfigureAwait(false);
         if (path is not null)
         {
-            await File.WriteAllBytesAsync(path, bytes, cancellationToken).ConfigureAwait(false);
+            var target = _page.Context.Browser.Paths.ResolveTrace(path);
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target))!);
+            await File.WriteAllBytesAsync(target, bytes, cancellationToken).ConfigureAwait(false);
         }
 
         return bytes;

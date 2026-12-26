@@ -9,6 +9,7 @@ public sealed partial class BrowserContext
     private readonly List<Download> _downloads = new();
     private readonly List<Video> _videos = new();
     private string? _downloadDirectory;
+    private bool _ownsDownloadDirectory;
 
     /// <summary>Raised when a page of the context starts a download.</summary>
     public event EventHandler<Download>? Download;
@@ -22,7 +23,18 @@ public sealed partial class BrowserContext
     {
         if (_options.AcceptDownloads)
         {
-            _downloadDirectory = Directory.CreateTempSubdirectory("webwright-downloads-").FullName;
+            var paths = Browser.Paths;
+            if ((paths.DownloadsPath ?? paths.ArtifactsDir) is { } chosen)
+            {
+                _downloadDirectory = Path.GetFullPath(chosen);
+                Directory.CreateDirectory(_downloadDirectory);
+                _ownsDownloadDirectory = false;
+            }
+            else
+            {
+                _downloadDirectory = Directory.CreateTempSubdirectory("webwright-downloads-").FullName;
+                _ownsDownloadDirectory = true;
+            }
         }
 
         HandlesDownloads = true;
@@ -89,11 +101,13 @@ public sealed partial class BrowserContext
     {
         Download[] downloads;
         string? directory;
+        bool owned;
         lock (_pages)
         {
             downloads = _downloads.ToArray();
             _downloads.Clear();
             directory = _downloadDirectory;
+            owned = _ownsDownloadDirectory;
             _downloadDirectory = null;
         }
 
@@ -104,7 +118,7 @@ public sealed partial class BrowserContext
 
         try
         {
-            if (directory is not null && Directory.Exists(directory))
+            if (owned && directory is not null && Directory.Exists(directory))
             {
                 Directory.Delete(directory, recursive: true);
             }

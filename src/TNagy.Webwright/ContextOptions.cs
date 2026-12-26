@@ -69,7 +69,7 @@ public sealed record Geolocation(double Latitude, double Longitude, double Accur
 /// <param name="Username">The user name.</param>
 /// <param name="Password">The password.</param>
 /// <param name="Origin">When set, such as "https://example.com:8443", the credentials are sent to this origin only.</param>
-public sealed record HttpCredentials(string Username, string Password, string? Origin = null);
+public sealed record HttpCredentials(string Username, string Password, string? Origin = null, HttpCredentialsSend Send = HttpCredentialsSend.Unauthorized);
 
 /// <summary>An HTTP or SOCKS proxy.</summary>
 public sealed class ProxySettings
@@ -138,6 +138,21 @@ public class BrowserNewContextOptions
     /// <summary>Answers HTTP authentication challenges.</summary>
     public HttpCredentials? HttpCredentials { get; set; }
 
+    /// <summary>Credentials for several origins. Used after <see cref="HttpCredentials"/> when that does not match.</summary>
+    public IReadOnlyList<HttpCredentials>? HttpCredentialsList { get; set; }
+
+    /// <summary>Ignores Content-Security-Policy in every page of the context.</summary>
+    public bool BypassCSP { get; set; }
+
+    /// <summary>Whether service workers run. <see cref="ServiceWorkerPolicy.Block"/> stops them.</summary>
+    public ServiceWorkerPolicy ServiceWorkers { get; set; } = ServiceWorkerPolicy.Allow;
+
+    /// <summary>The <c>prefers-contrast</c> media feature; null leaves it alone.</summary>
+    public Contrast? Contrast { get; set; }
+
+    /// <summary>Records the context's network to a HAR file from the start until the context closes.</summary>
+    public RecordHarOptions? RecordHar { get; set; }
+
     /// <summary>Sends the context's traffic through a proxy.</summary>
     public ProxySettings? Proxy { get; set; }
 
@@ -184,12 +199,55 @@ public class BrowserNewContextOptions
     /// </summary>
     public ViewportSize? RecordVideoSize { get; set; }
 
+    /// <summary>Frames per second of the recorded videos. Defaults to 25.</summary>
+    public int? RecordVideoFps { get; set; }
+
+    /// <summary>
+    /// When true (the default), a page method that takes a selector and acts on one element, such as <see cref="Page.ClickAsync"/>,
+    /// fails when several elements match, as locators do. When false, it acts on the first match. Playwright defaults to
+    /// false; this library keeps true so that existing code behaves as before.
+    /// </summary>
+    public bool StrictSelectors { get; set; } = true;
+
+    /// <summary>
+    /// Client certificates for TLS authentication. This library cannot give Chrome a client certificate, so setting any
+    /// throws <see cref="NotSupportedException"/>.
+    /// </summary>
+    public IReadOnlyList<ClientCertificate>? ClientCertificates { get; set; }
+
     internal BrowserNewContextOptions Clone() => (BrowserNewContextOptions)MemberwiseClone();
 }
 
 /// <summary>Options for <see cref="BrowserType.LaunchPersistentContextAsync"/>.</summary>
 public sealed class BrowserTypeLaunchPersistentContextOptions : BrowserNewContextOptions
 {
+    /// <summary>Environment variables the browser sees. When set, it replaces the inherited environment, as in Playwright.</summary>
+    public IReadOnlyDictionary<string, string>? Env { get; set; }
+
+    /// <summary>Default arguments to leave out, by flag name such as "--mute-audio". The library's own flags stay.</summary>
+    public IReadOnlyList<string>? IgnoreDefaultArgs { get; set; }
+
+    /// <summary>Leave out every default argument. Only what the library needs to connect, and <see cref="Args"/>, remain.</summary>
+    public bool IgnoreAllDefaultArgs { get; set; }
+
+    /// <summary>Where artifacts (traces, downloads, HAR files) are saved. Kept after the browser closes. A temporary directory when null.</summary>
+    public string? ArtifactsDir { get; set; }
+
+    /// <summary>Where accepted downloads are saved. Kept after the context closes. Defaults to <see cref="ArtifactsDir"/>, or a temporary directory.</summary>
+    public string? DownloadsPath { get; set; }
+
+    /// <summary>Where traces are saved. A relative path given to a trace stop method is resolved against it. Defaults to <see cref="ArtifactsDir"/>.</summary>
+    public string? TracesDir { get; set; }
+
+    /// <summary>Close the browser when the process receives Ctrl-C (SIGINT). Defaults to true.</summary>
+    public bool HandleSIGINT { get; set; } = true;
+
+    /// <summary>Close the browser when the process receives SIGTERM. Defaults to true.</summary>
+    public bool HandleSIGTERM { get; set; } = true;
+
+    /// <summary>Close the browser when the process receives SIGHUP. Defaults to true.</summary>
+    public bool HandleSIGHUP { get; set; } = true;
+
     /// <summary>Run without a visible window. Defaults to true.</summary>
     public bool Headless { get; set; } = true;
 

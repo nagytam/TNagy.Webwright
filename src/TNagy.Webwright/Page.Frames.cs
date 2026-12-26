@@ -462,7 +462,8 @@ public sealed partial class Page
         }
         else if (method == "Runtime.consoleAPICalled" && Console is { } handler)
         {
-            var message = ParseConsoleMessage(parameters);
+            var worker = Workers.FirstOrDefault(w => ReferenceEquals(w.Session, session));
+            var message = ParseConsoleMessage(parameters, this, session, null, worker);
             _events.Post(() => handler(this, message));
         }
     }

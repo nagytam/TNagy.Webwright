@@ -4,13 +4,12 @@ using TNagy.Webwright.Internal;
 namespace TNagy.Webwright;
 
 /// <summary>
-/// The recording of a page, a Motion JPEG AVI file at 25 frames per second. The file is complete once the page or
+/// The recording of a page, a Motion JPEG AVI file. Its frame rate is <see cref="BrowserNewContextOptions.RecordVideoFps"/>, 25 by default. The file is complete once the page or
 /// its context has closed. See <see cref="BrowserNewContextOptions.RecordVideoDir"/>.
 /// </summary>
 public sealed class Video
 {
-    private const int FramesPerSecond = 25;
-
+    
     private readonly EventQueue _queue = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly TaskCompletionSource _finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -22,11 +21,11 @@ public sealed class Video
 
     // expected: the size the frames should have. The browser can send frames smaller than that before the page is
     // laid out, in one dimension or both, and the file takes its size from the first frame, so those are skipped.
-    internal Video(string directory, (int Width, int Height)? expected = null)
+    internal Video(string directory, (int Width, int Height)? expected = null, int framesPerSecond = 25)
     {
         Directory.CreateDirectory(directory);
         Path = System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, Guid.NewGuid().ToString("N") + ".avi"));
-        _writer = new AviWriter(Path, FramesPerSecond);
+        _writer = new AviWriter(Path, framesPerSecond);
         _expectedFrame = expected ?? (0, 0);
     }
 

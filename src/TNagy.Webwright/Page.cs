@@ -177,7 +177,7 @@ public sealed partial class Page : ILocatorScope, IPage
         setup.AddRange(ApplyEmulation(Session, TargetKind.Page, cancellationToken));
         if (options.RecordVideoDir is { } videos)
         {
-            Video = new Video(videos, ExpectedVideoFrame(options));
+            Video = new Video(videos, ExpectedVideoFrame(options), options.RecordVideoFps ?? 25);
             Context.AddVideo(Video);
             var size = options.RecordVideoSize ?? new ViewportSize(800, 800);
             setup.Add(Session.SendAsync(
@@ -449,6 +449,20 @@ public sealed partial class Page : ILocatorScope, IPage
     /// <summary>Creates a locator from a selector: CSS by default, or <c>css=</c>, <c>xpath=</c> (or a path starting with <c>//</c>), <c>text=</c>.</summary>
     public Locator Locator(string selector) => new(this, LocatorStep.ParseChain(selector, Context.Browser.Selectors.Engines));
 
+    /// <summary>
+    /// Finds the element with an aria reference such as "e2", as written by <see cref="AriaSnapshotMode.Ai"/> snapshots.
+    /// References resolve in the main document, against the latest snapshot taken there; an element that has been
+    /// removed no longer matches. Refs of iframe content are not produced.
+    /// </summary>
+    public Locator GetByRef(string @ref)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(@ref);
+        return new Locator(this, [new LocatorStep("ref", @ref)]);
+    }
+
+    // The page methods that take a selector act on one element. A strict context fails when several match; otherwise the first is used.
+    internal Locator Target(string selector) => Context.StrictSelectors ? Locator(selector) : Locator(selector).First;
+
     /// <inheritdoc/>
     public Locator GetByText(string text, bool exact = false) => Root().GetByText(text, exact);
 
@@ -494,60 +508,60 @@ public sealed partial class Page : ILocatorScope, IPage
 
     /// <inheritdoc cref="Locator.DispatchEventAsync"/>
     public Task DispatchEventAsync(string selector, string type, object? eventInit = null, double? timeout = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).DispatchEventAsync(type, eventInit, timeout, cancellationToken);
+        Target(selector).DispatchEventAsync(type, eventInit, timeout, cancellationToken);
 
     // Convenience shortcuts that delegate to a CSS locator, mirroring Playwright's page.click(selector) family.
 
     /// <summary>Short for <c>Locator(selector).ClickAsync</c>.</summary>
     public Task ClickAsync(string selector, ClickOptions? options = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).ClickAsync(options, cancellationToken);
+        Target(selector).ClickAsync(options, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).FillAsync</c>.</summary>
     public Task FillAsync(string selector, string value, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).FillAsync(value, options, cancellationToken);
+        Target(selector).FillAsync(value, options, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).TypeAsync</c>.</summary>
     public Task TypeAsync(string selector, string text, TypeOptions? options = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).TypeAsync(text, options, cancellationToken);
+        Target(selector).TypeAsync(text, options, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).PressAsync</c>.</summary>
     public Task PressAsync(string selector, string key, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).PressAsync(key, options, cancellationToken);
+        Target(selector).PressAsync(key, options, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).HoverAsync</c>.</summary>
     public Task HoverAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).HoverAsync(options, cancellationToken);
+        Target(selector).HoverAsync(options, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).CheckAsync</c>.</summary>
     public Task CheckAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).CheckAsync(options, cancellationToken);
+        Target(selector).CheckAsync(options, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).UncheckAsync</c>.</summary>
     public Task UncheckAsync(string selector, ActionOptions? options = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).UncheckAsync(options, cancellationToken);
+        Target(selector).UncheckAsync(options, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).SelectOptionAsync</c>.</summary>
-    public Task<IReadOnlyList<string>> SelectOptionAsync(string selector, params string[] values) => Locator(selector).SelectOptionAsync(values);
+    public Task<IReadOnlyList<string>> SelectOptionAsync(string selector, params string[] values) => Target(selector).SelectOptionAsync(values);
 
     /// <summary>Short for <c>Locator(selector).SelectOptionAsync</c>.</summary>
     public Task<IReadOnlyList<string>> SelectOptionAsync(string selector, string[] values, CancellationToken cancellationToken) =>
-        Locator(selector).SelectOptionAsync(values, null, cancellationToken);
+        Target(selector).SelectOptionAsync(values, null, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).TextContentAsync</c>.</summary>
     public Task<string?> TextContentAsync(string selector, CancellationToken cancellationToken = default) =>
-        Locator(selector).TextContentAsync(null, cancellationToken);
+        Target(selector).TextContentAsync(null, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).InnerTextAsync</c>.</summary>
     public Task<string?> InnerTextAsync(string selector, CancellationToken cancellationToken = default) =>
-        Locator(selector).InnerTextAsync(null, cancellationToken);
+        Target(selector).InnerTextAsync(null, cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).IsVisibleAsync</c>.</summary>
     public Task<bool> IsVisibleAsync(string selector, CancellationToken cancellationToken = default) =>
-        Locator(selector).IsVisibleAsync(cancellationToken);
+        Target(selector).IsVisibleAsync(cancellationToken);
 
     /// <summary>Short for <c>Locator(selector).WaitForAsync</c>.</summary>
     public Task WaitForSelectorAsync(string selector, WaitForOptions? options = null, CancellationToken cancellationToken = default) =>
-        Locator(selector).WaitForAsync(options, cancellationToken);
+        Target(selector).WaitForAsync(options, cancellationToken);
 
     private Locator Root() => new(this, Array.Empty<LocatorStep>());
 
@@ -829,7 +843,11 @@ public sealed partial class Page : ILocatorScope, IPage
                 _openDialog = null;
                 if (closed is not null)
                 {
-                    _events.Post(() => EventWaiter.RaiseEvent(DialogClosed, this, closed));
+                    _events.Post(() =>
+                    {
+                        EventWaiter.RaiseEvent(DialogClosed, this, closed);
+                        Context.RaiseDialogClosed(closed);
+                    });
                 }
 
                 break;
@@ -842,7 +860,7 @@ public sealed partial class Page : ILocatorScope, IPage
                     trace.OnConsole(this, traced.Type, traced.Text);
                 }
 
-                var message = ParseConsoleMessage(parameters, this);
+                var message = ParseConsoleMessage(parameters, this, MainFrame.Session, MainFrame);
                 RecordConsole(message);
                 if (Console is { } handler)
                 {
@@ -873,7 +891,7 @@ public sealed partial class Page : ILocatorScope, IPage
         }
     }
 
-    internal static ConsoleMessage ParseConsoleMessage(JsonElement parameters, Page? page = null)
+    internal static ConsoleMessage ParseConsoleMessage(JsonElement parameters, Page? page = null, CdpSession? session = null, Frame? scope = null, Worker? worker = null)
     {
         ConsoleLocation? location = null;
         if (parameters.TryGetProperty("stackTrace", out var trace)
@@ -897,6 +915,10 @@ public sealed partial class Page : ILocatorScope, IPage
             Location = location,
             Timestamp = timestamp,
             Page = page,
+            Worker = worker,
+            Args = session is null
+                ? []
+                : parameters.GetProperty("args").EnumerateArray().Select(argument => JSHandle.Wrap(session, scope, argument.Clone())).ToList(),
         };
     }
 

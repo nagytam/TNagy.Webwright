@@ -93,12 +93,13 @@ public class SurfaceAdditionTests : BrowserTestBase
     }
 
     [TestMethod]
-    public async Task AriaSnapshotJSONAsync_AiModeIsNotSupported()
+    public async Task AriaSnapshotJSONAsync_AiModeAddsReferences()
     {
         await SetHtmlAsync("<button>x</button>");
 
-        await Assert.ThrowsAsync<NotSupportedException>(() =>
-            Page.Locator("button").AriaSnapshotJSONAsync(new LocatorAriaSnapshotJSONOptions { Mode = AriaSnapshotMode.Ai }));
+        var json = await Page.Locator("button").AriaSnapshotJSONAsync(new LocatorAriaSnapshotJSONOptions { Mode = AriaSnapshotMode.Ai });
+
+        StringAssert.Contains(json, "\"ref\":\"e");
     }
 
     [TestMethod]
