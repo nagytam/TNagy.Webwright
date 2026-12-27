@@ -69,6 +69,7 @@ public sealed record Geolocation(double Latitude, double Longitude, double Accur
 /// <param name="Username">The user name.</param>
 /// <param name="Password">The password.</param>
 /// <param name="Origin">When set, such as "https://example.com:8443", the credentials are sent to this origin only.</param>
+/// <param name="Send">When to send the credentials: only after a 401 challenge (the default), or on every request to the origin.</param>
 public sealed record HttpCredentials(string Username, string Password, string? Origin = null, HttpCredentialsSend Send = HttpCredentialsSend.Unauthorized);
 
 /// <summary>An HTTP or SOCKS proxy.</summary>

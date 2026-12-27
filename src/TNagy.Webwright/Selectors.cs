@@ -3,7 +3,7 @@ using TNagy.Webwright.Internal;
 
 namespace TNagy.Webwright;
 
-/// <summary>Options for <see cref="Selectors.RegisterAsync(string, SelectorsRegisterOptions)"/>.</summary>
+/// <summary>Options for <see cref="Selectors.RegisterAsync(string, SelectorsRegisterOptions, System.Threading.CancellationToken)"/>.</summary>
 public sealed class SelectorsRegisterOptions
 {
     /// <summary>

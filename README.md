@@ -326,6 +326,7 @@ listed in step 4.
 | `playwright.Firefox`, `playwright.Webkit`, `browserType.ExecutablePath` | Not available (Chromium only) |
 | `page.RouteFromHARAsync`, `context.RouteFromHARAsync` | Not available: use `Route` with the recorded responses |
 | `page.CancelPickLocatorAsync` | Not available |
+| `request.ExistingResponse()` | `request.ExistingResponse` (a property, as in Playwright) |
 | `locator.Locator(selector)` on a `Locator` | Works here too, through the `LocatorExtensions.Locator` extension; `Locate(selector)` is the class's own name, and both behave the same |
 
 For example, this Playwright code:
@@ -373,6 +374,8 @@ await page.GetByText("Learn more", exact: true).ClickAsync();
   `ConsoleMessage` has `Type`, `Text`, `Location`, `Timestamp` and `Page`.
 - Videos are Motion JPEG AVI files.
 - A page that opens while a context WebSocket route is being added can run that route's handler twice.
+- **`ClientCertificates` throws.** Remove the option, or keep the mutual-TLS part of the code on Playwright. Nothing else
+  about the context changes when the option is absent.
 
 ### 6. Move the tests
 
@@ -460,7 +463,7 @@ Other changes:
   whole recording here, so `StartChunkAsync` throws while one is running.
 - New on `WebSocket`: `WaitForFrameSentAsync`, `WaitForFrameReceivedAsync` and their `RunAndWait` forms. A wait also
   returns a frame that arrived before it started, as `WaitForFrameAsync` already did.
-- New on `Request` and `Response`: `HeaderValueAsync`, `HeadersArrayAsync` (of the new `Header` record), `ExistingResponse`,
+- New on `Request` and `Response`: `HeaderValueAsync`, `HeadersArrayAsync` (of the new `Header` record), `ExistingResponse` (a property, as in Playwright),
   `PostDataJSON` and `PostDataBuffer`. `Response` also has `HeaderValuesAsync`, `HttpVersionAsync`, `ServerAddrAsync`
   and `SecurityDetailsAsync`.
 - New on `Dialog`: `Page`, the page the dialog opened in.
@@ -583,7 +586,9 @@ pages opened later. Messages the page sends before `OnMessage` is set are kept a
   there is one, and otherwise keep that part of the code on Playwright.
 - `StrictSelectors` defaults to true here, where Playwright defaults to false. Locators are always strict; the page methods that take a
   selector (`Page.ClickAsync` and the like) are strict by default too, so existing code keeps its behaviour. Set it to false for the first match.
-- `ClientCertificates` throws `NotSupportedException`: this library cannot give Chrome a client certificate.
+- `ClientCertificates` is not supported and throws `NotSupportedException` when a context or browser is created with it.
+  Chrome's DevTools protocol has no way to hand a client certificate to a page, and this library drives Chrome only over
+  that protocol. Code that needs mutual TLS must stay on Playwright for that part.
 - `ScrollMode.None` skips scrolling the element into view. Iframe ancestors are not scrolled either, so a point outside the viewport is not hit.
 - `HandleSIGINT`, `HandleSIGTERM` and `HandleSIGHUP` default to true, as in Playwright: a signal closes the browser, then the process ends with the signal's default action.
 - `ArtifactsDir` is the default for downloads and for relative trace paths; `DownloadsPath` and `TracesDir` override it. Video directories come from `RecordVideoDir`, not `ArtifactsDir`.

@@ -98,7 +98,7 @@ public sealed class NetworkAndTracingParityTests : BrowserTestBase
         Assert.IsFalse(string.IsNullOrEmpty(await response.HttpVersionAsync()));
         Assert.IsTrue((await response.ServerAddrAsync())?.Port > 0);
         Assert.IsNull(await response.SecurityDetailsAsync(), "a plain HTTP response has no TLS details");
-        Assert.AreSame(response, response.Request.ExistingResponse());
+        Assert.AreSame(response, response.Request.ExistingResponse);
         Assert.IsNull(response.Request.PostDataBuffer);
         Assert.IsNull(response.Request.PostDataJSON());
         var url = Server.Url("/details-fetch");

@@ -49,7 +49,7 @@ public sealed partial class Locator
 {
     /// <summary>
     /// The ARIA snapshot of the element as JSON: a list of nodes with <c>role</c>, <c>name</c>, state flags such as
-    /// <c>checked</c> and <c>level</c>, and <c>children</c>. The same tree as <see cref="AriaSnapshotAsync"/>.
+    /// <c>checked</c> and <c>level</c>, and <c>children</c>. The same tree as <see cref="AriaSnapshotAsync(double?, System.Threading.CancellationToken)"/>.
     /// </summary>
     public Task<string> AriaSnapshotJSONAsync(LocatorAriaSnapshotJSONOptions? options = null, CancellationToken cancellationToken = default)
     {

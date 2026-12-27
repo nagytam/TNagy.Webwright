@@ -216,7 +216,7 @@ internal sealed record LocatorStep(
     }
 
     /// <summary>
-    /// "name=body" for a selector engine registered under <paramref name="name"/>. The engine's script travels with the
+    /// "name=body" for a selector engine registered under <paramref name="body"/>. The engine's script travels with the
     /// step, so the page can run it without the registry.
     /// </summary>
     private static LocatorStep? ParseEngine(string body, IReadOnlyDictionary<string, string>? engines)
