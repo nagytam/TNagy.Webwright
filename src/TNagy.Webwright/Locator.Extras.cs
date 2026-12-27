@@ -99,7 +99,7 @@ public sealed partial class Locator
         public ValueTask DisposeAsync() => new(page.HideHighlightAsync());
     }
 
-    /// <summary>Removes the highlights of the page.
+    /// <summary>Removes the highlights of the page.</summary>
     public Task HideHighlightAsync(CancellationToken cancellationToken = default) => Page.HideHighlightAsync(cancellationToken);
 
     // Helpers for the query and evaluation methods of Page and Frame.

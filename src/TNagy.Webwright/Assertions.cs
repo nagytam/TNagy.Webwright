@@ -482,7 +482,7 @@ public sealed partial class LocatorAssertions
         VerifyText($"toHaveAccessibleErrorMessage({expected})", timeout, ErrorMessage, expected.IsMatch, cancellationToken);
 
     /// <summary>
-    /// The ARIA snapshot of the element matches the template, in the format of <see cref="Locator.AriaSnapshotAsync"/>.
+    /// The ARIA snapshot of the element matches the template, in the format of <see cref="Locator.AriaSnapshotAsync(double?, System.Threading.CancellationToken)"/>.
     /// The template may leave out nodes, and its names may be <c>/regex/</c>.
     /// </summary>
     public Task ToMatchAriaSnapshotAsync(string template, double? timeout = null, CancellationToken cancellationToken = default)

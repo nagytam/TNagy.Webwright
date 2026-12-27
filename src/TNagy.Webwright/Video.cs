@@ -42,7 +42,7 @@ public sealed class Video
         return Path;
     }
 
-    /// <summary>Waits for the page to close, then copies the recording.
+    /// <summary>Waits for the page to close, then copies the recording.</summary>
     public async Task SaveAsAsync(string path, CancellationToken cancellationToken = default)
     {
         await CompletedAsync(cancellationToken).ConfigureAwait(false);

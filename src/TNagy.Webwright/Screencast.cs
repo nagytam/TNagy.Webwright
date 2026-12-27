@@ -163,7 +163,6 @@ public sealed class Screencast : IScreencast
     private bool _startedCapture;
     private ScreencastShowActionsOptions? _actions;
     private bool _actionsHidden;
-    private bool _overlaysHidden;
     private FfmpegVideoWriter? _video;
 
     internal Screencast(Page page) => _page = page;
@@ -326,13 +325,11 @@ public sealed class Screencast : IScreencast
 
     public async Task ShowOverlaysAsync(CancellationToken cancellationToken = default)
     {
-        _overlaysHidden = false;
         await SetOverlaysVisibleAsync(true, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task HideOverlaysAsync(CancellationToken cancellationToken = default)
     {
-        _overlaysHidden = true;
         await SetOverlaysVisibleAsync(false, cancellationToken).ConfigureAwait(false);
     }
 

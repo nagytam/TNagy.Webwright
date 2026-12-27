@@ -84,8 +84,8 @@ public sealed partial class Request
     /// <summary>The body parsed as JSON, or null when there is none.</summary>
     public JsonElement? PostDataJSON() => PostData is { } data ? JsonSerializer.Deserialize<JsonElement>(data, Json.Options) : null;
 
-    /// <summary>The response, if it has already arrived. Does not wait.</summary>
-    public Response? ExistingResponse() => Response;
+    /// <summary>The response if it has already arrived, otherwise null. Does not wait, unlike <see cref="ResponseAsync"/>.</summary>
+    public Response? ExistingResponse => Response;
 
     /// <summary>The value of a request header, or null when it is not set.</summary>
     public async Task<string?> HeaderValueAsync(string name, CancellationToken cancellationToken = default)

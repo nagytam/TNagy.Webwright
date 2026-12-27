@@ -52,7 +52,7 @@ public class SurfaceAdditionTests : BrowserTestBase
             File.Delete(path);
         }
 
-        var files = await Page.EvaluateAsync<string[]>("window.dropped.files");
+        var files = (await Page.EvaluateAsync<string[]>("window.dropped.files"))!;
         Assert.AreEqual(1, files.Length);
         Assert.IsTrue(files[0].StartsWith("webwright-drop-", StringComparison.Ordinal));
     }
