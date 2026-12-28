@@ -47,6 +47,25 @@ public class FrameNavigationTests : BrowserTestBase
     }
 
     [TestMethod]
+    [DataRow(WaitUntilState.Commit)]
+    [DataRow(WaitUntilState.DOMContentLoaded)]
+    [DataRow(WaitUntilState.Load)]
+    public async Task WaitForNavigationAsync_HonoursWaitUntil(WaitUntilState waitUntil)
+    {
+        Server.Route("/next-state", "<p id='n'>next</p>");
+        await SetHtmlAsync($"<iframe name='child' srcdoc='<a href=\"{Server.Url("/next-state")}\">go</a>'></iframe>");
+        var child = await WaitForChildAsync();
+
+        await child.RunAndWaitForNavigationAsync(() => child.Locator("a").ClickAsync(), waitUntil, timeout: 10_000);
+
+        Assert.AreEqual(Server.Url("/next-state"), child.Url);
+        if (waitUntil == WaitUntilState.Load)
+        {
+            Assert.AreEqual("next", await child.Locator("#n").TextContentAsync());
+        }
+    }
+
+    [TestMethod]
     public async Task FrameElementAsync_ReturnsTheIframeElement()
     {
         await SetHtmlAsync("<iframe name='child' id='frame-el' srcdoc='<p>x</p>'></iframe>");

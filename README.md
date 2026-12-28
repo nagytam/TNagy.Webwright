@@ -575,8 +575,6 @@ pages opened later. Messages the page sends before `OnMessage` is set are kept a
 - WebSocket routes cannot forward to a real server (Playwright's `ConnectToServer`). A mocked socket never connects.
 - `SlowMo` and `ClickOptions.Delay` are the only delays on actions. `SlowMo` does not apply to direct `Keyboard` and
   `Mouse` calls, and `Keyboard.PressAsync` and `TypeAsync` take a `delayMs` parameter instead of options.
-- A frame's navigation waits for its document to be complete, whatever `WaitUntilState` is passed to
-  `Frame.GotoAsync` or `Frame.WaitForNavigationAsync`.
 - Not implemented from Playwright's surface: the `JsonElement` overloads of the evaluate methods.
 - Also missing, found by comparing the public API with Microsoft.Playwright 1.66.1: `BrowserContext.SetHTTPCredentialsAsync`
   (use the `HttpCredentials` or `HttpCredentialsList` context option), `Browser.BrowserType`,
