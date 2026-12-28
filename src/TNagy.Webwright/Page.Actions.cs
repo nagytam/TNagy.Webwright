@@ -63,8 +63,10 @@ public sealed partial class Page
         }
         else
         {
-            // Lifecycle events are tracked for the main frame only; a frame's document is ready once it is complete.
-            await target.WaitForLoadStateAsync(timeout, cancellationToken).ConfigureAwait(false);
+            // Lifecycle events are tracked per loader, so the state is waited for on the frame's new document.
+            // Waiting for the state asked for, as Playwright does, avoids a readyState poll after the event.
+            await Waiter.WithTimeoutAsync(timeout ?? DefaultTimeout, "waiting for navigation", ct =>
+                WaitForLifecycleAfterNavigationAsync(target.LoaderId, waitUntil, ct), cancellationToken).ConfigureAwait(false);
         }
     }
 

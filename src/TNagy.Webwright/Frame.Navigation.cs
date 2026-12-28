@@ -24,8 +24,7 @@ public sealed partial class Frame
     }
 
     /// <summary>
-    /// Waits for this frame to navigate, then for its document to load. Unlike the page's version, a frame always waits
-    /// for the document to be complete, whichever <paramref name="waitUntil"/> is asked for.
+    /// Waits for this frame to navigate, then for the <paramref name="waitUntil"/> state of its new document.
     /// </summary>
     public Task WaitForNavigationAsync(WaitUntilState waitUntil = WaitUntilState.Load, double? timeout = null, CancellationToken cancellationToken = default) =>
         Page.NavigationWaiter(null, waitUntil, timeout, cancellationToken, target: this);
