@@ -9,12 +9,39 @@ permissions:
   contents: read
 
 jobs:
+  # Prefers our own Windows runner when it is online and idle, otherwise GitHub's. Needs the repository
+  # secret RUNNER_STATUS_TOKEN (fine-grained token, Administration: read). Without it, everything runs on GitHub's.
+  pick-windows-runner:
+    name: Pick the Windows runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          REPO: ${{ github.repository }}
+          # Runner labels, most preferred first.
+          PREFERRED: github-runner-windows
+        run: |
+          runner='"windows-latest"'
+          if [ -n "$GH_TOKEN" ] && idle=$(gh api "repos/$REPO/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online" and (.busy | not)) | .labels[].name'); then
+            for label in $PREFERRED; do
+              if grep -qxF "$label" <<< "$idle"; then runner="[\"$label\"]"; break; fi
+            done
+          fi
+          echo "Windows jobs run on $runner"
+          echo "runner=$runner" >> "$GITHUB_OUTPUT"
+
   test:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    needs: pick-windows-runner
+    runs-on: ${{ matrix.os == 'windows-latest' && fromJSON(needs.pick-windows-runner.outputs.runner) || matrix.os }}
     timeout-minutes: 30
     env:
       # Browser tests report inconclusive without a browser; this makes sure there is one.
