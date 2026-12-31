@@ -64,6 +64,32 @@ A route handler that throws aborts its request, so the page only sees a network 
 context.RouteHandlerFailed += failure => Console.WriteLine($"{failure.Request.Url}: {failure.Exception}");
 ```
 
+## Asserting on page errors
+
+`Expect(page)` also checks what the page reported: console messages, uncaught errors and failed or HTTP-error
+requests. The checks read the page's histories, which keep the last 200 entries and survive navigations, so clear
+them before the action under test.
+
+```csharp
+await page.ClearConsoleMessagesAsync();
+await page.ClearPageErrorsAsync();
+await page.GotoAsync(url);
+
+await Assertions.Expect(page).ToHaveNoConsoleErrorsAsync(ignore: new Regex("favicon"));
+await Assertions.Expect(page).ToHaveNoPageErrorsAsync();
+await Assertions.Expect(page).ToHaveNoFailedRequestsAsync();
+await Assertions.Expect(page).ToHaveNoHttpErrorsAsync(ignore: new Regex("/analytics"));
+await Assertions.Expect(page).ToHaveConsoleMessageAsync("saved", type: "log");
+await Assertions.Expect(page).Not.ToHavePageErrorAsync(new Regex("TypeError"));
+```
+
+- `ToHaveNoConsoleErrorsAsync` looks at messages of type `error`. `ToHaveConsoleMessageAsync` takes exact text, or a
+  `Regex`, and an optional `type` such as `"warning"`.
+- `ToHaveNoPageErrorsAsync` and `ToHavePageErrorAsync` read the errors that the `PageError` event passes.
+- `ToHaveNoFailedRequestsAsync` looks for requests that failed at the network level. `ToHaveNoHttpErrorsAsync` looks
+  for responses with status 400 and above.
+- The `ignore` pattern excludes messages, errors or URLs that match it. A failed assertion names what it found.
+
 ## Waiting and timeouts
 
 - Actions wait for their element to be ready, and assertions retry, until a timeout: 30 s for actions and
@@ -128,7 +154,7 @@ Two other ways to start:
 | Actions | `ClickAsync` (with `Delay`), `DblClickAsync`, `FillAsync`, `PressSequentiallyAsync`, `PressAsync`, `CheckAsync`, `SelectOptionAsync`, `HoverAsync`, `TapAsync`, `DragToAsync`, `DispatchEventAsync` |
 | Files | `SetInputFilesAsync`, `RunAndWaitForFileChooserAsync`, `RunAndWaitForDownloadAsync`, `Download.SaveAsAsync` |
 | Input | `Page.Keyboard`, `Page.Mouse`, `Page.Touchscreen` (tap, scroll, pinch) |
-| Assertions | `Assertions.Expect(locator or page)` with `Not`, auto-retry until timeout; `ToHaveRoleAsync`, `ToHaveAccessibleNameAsync`, `ToHaveAccessibleDescriptionAsync`, `ToHaveAccessibleErrorMessageAsync`, `ToMatchAriaSnapshotAsync`; `SoftAssertions` |
+| Assertions | `Assertions.Expect(locator or page)` with `Not`, auto-retry until timeout; `ToHaveRoleAsync`, `ToHaveAccessibleNameAsync`, `ToHaveAccessibleDescriptionAsync`, `ToHaveAccessibleErrorMessageAsync`, `ToMatchAriaSnapshotAsync`; page errors `ToHaveNoConsoleErrorsAsync`, `ToHaveConsoleMessageAsync`, `ToHaveNoPageErrorsAsync`, `ToHavePageErrorAsync`, `ToHaveNoFailedRequestsAsync`, `ToHaveNoHttpErrorsAsync`; `SoftAssertions` |
 | Locator handlers | `Page.AddLocatorHandlerAsync` runs a handler when an overlay blocks an action, `RemoveLocatorHandlerAsync` |
 | Capture | `Page.ScreenshotAsync` (full page, clip, mask, JPEG), `Locator.ScreenshotAsync`, `Page.PdfAsync`, video via `RecordVideoDir` |
 | Network | `RouteAsync` on a page or context (fulfill, continue, abort, fallback, fetch), request/response events and waits, WebSocket frames, `Page.RouteWebSocketAsync` (mocked sockets), `StartHar`, `RouteFromHarAsync`, `SetOfflineAsync`, `EmulateNetworkConditionsAsync` with `NetworkPresets` |
