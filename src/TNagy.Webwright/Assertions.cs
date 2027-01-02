@@ -8,8 +8,33 @@ namespace TNagy.Webwright;
 /// <summary>Thrown when an assertion does not hold before its timeout.</summary>
 public sealed class AssertionException : WebwrightException
 {
+    private readonly List<string> _attachments = new();
+
     /// <summary>Creates the exception with a description of what did not hold.</summary>
     public AssertionException(string message) : base(message) { }
+
+    /// <summary>
+    /// The files saved for this failure (screenshot, trace, HAR), when <see cref="Assertions.FailureArtifacts"/> is set.
+    /// An entry in parentheses says why a file could not be saved.
+    /// </summary>
+    public IReadOnlyList<string> Attachments
+    {
+        get
+        {
+            lock (_attachments)
+            {
+                return _attachments.ToArray();
+            }
+        }
+    }
+
+    internal void Attach(string path)
+    {
+        lock (_attachments)
+        {
+            _attachments.Add(path);
+        }
+    }
 }
 
 /// <summary>Entry point for web-first assertions that retry until they pass. Mirrors Playwright's <c>expect</c>.</summary>
@@ -17,6 +42,12 @@ public static class Assertions
 {
     /// <summary>Default timeout in milliseconds for assertions (Playwright's default is 5 seconds).</summary>
     public static double DefaultTimeout { get; set; } = 5_000;
+
+    /// <summary>
+    /// When set, a failing page or locator assertion saves the screenshot, trace and HAR that the options you give
+    /// selects, and lists the files in <see cref="AssertionException.Attachments"/>. Null, the default, saves nothing.
+    /// </summary>
+    public static FailureArtifactOptions? FailureArtifacts { get; set; }
 
     /// <summary>Sets <see cref="DefaultTimeout"/>, in milliseconds, as Playwright's <c>SetDefaultExpectTimeout</c> does.</summary>
     public static void SetDefaultExpectTimeout(double milliseconds) => DefaultTimeout = milliseconds;
@@ -49,10 +80,28 @@ public static class Assertions
         double? timeout,
         Func<CancellationToken, Task<(bool? Matched, string Actual)>> probe,
         bool negated,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Page? page = null)
     {
         var ms = timeout ?? DefaultTimeout;
-        await Waiter.PollAsync<bool>(async ct =>
+        try
+        {
+            await VerifyPollAsync(description, ms, probe, negated, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AssertionException failure) when (page is not null && FailureArtifacts is { } options)
+        {
+            await FailureCapture.CaptureAsync(page, failure, options).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private static Task VerifyPollAsync(
+        string description,
+        double ms,
+        Func<CancellationToken, Task<(bool? Matched, string Actual)>> probe,
+        bool negated,
+        CancellationToken cancellationToken) =>
+        Waiter.PollAsync<bool>(async ct =>
         {
             bool? matched;
             string actual;
@@ -71,9 +120,7 @@ public static class Assertions
             return pass
                 ? Attempt<bool>.Done(true)
                 : Attempt<bool>.Pending(actual);
-        }, ms, description, cancellationToken, onTimeout: message => new AssertionException($"{description} failed\n{message}"))
-            .ConfigureAwait(false);
-    }
+        }, ms, description, cancellationToken, onTimeout: message => new AssertionException($"{description} failed\n{message}"));
 
     /// <summary>Verifies, recording a failure in <paramref name="soft"/> instead of throwing when one is given.</summary>
     internal static async Task VerifyAsync(
@@ -82,11 +129,12 @@ public static class Assertions
         Func<CancellationToken, Task<(bool? Matched, string Actual)>> probe,
         bool negated,
         SoftAssertions? soft,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Page? page = null)
     {
         try
         {
-            await VerifyAsync(description, timeout, probe, negated, cancellationToken).ConfigureAwait(false);
+            await VerifyAsync(description, timeout, probe, negated, cancellationToken, page).ConfigureAwait(false);
         }
         catch (AssertionException failure) when (soft is not null)
         {
@@ -596,7 +644,7 @@ public sealed partial class LocatorAssertions
     {
         if (_locator.Page.Context.Tracing.Session is not { } trace)
         {
-            await Assertions.VerifyAsync(Name(assertion), timeout, probe, _negated, _soft, cancellationToken).ConfigureAwait(false);
+            await Assertions.VerifyAsync(Name(assertion), timeout, probe, _negated, _soft, cancellationToken, _locator.Page).ConfigureAwait(false);
             return;
         }
 
@@ -605,7 +653,7 @@ public sealed partial class LocatorAssertions
         var entry = trace.Begin(_locator.Page, "expect " + (_negated ? "not." : string.Empty) + name, _locator.ToString(), null);
         try
         {
-            await Assertions.VerifyAsync(Name(assertion), timeout, probe, _negated, cancellationToken).ConfigureAwait(false);
+            await Assertions.VerifyAsync(Name(assertion), timeout, probe, _negated, cancellationToken, _locator.Page).ConfigureAwait(false);
         }
         catch (AssertionException ex)
         {
@@ -721,5 +769,5 @@ public sealed partial class PageAssertions
             "expect " + (_negated ? "not." : string.Empty) + assertion,
             "page",
             null,
-            () => Assertions.VerifyAsync($"expect(page).{(_negated ? "not." : string.Empty)}{assertion}", timeout, probe, _negated, _soft, cancellationToken));
+            () => Assertions.VerifyAsync($"expect(page).{(_negated ? "not." : string.Empty)}{assertion}", timeout, probe, _negated, _soft, cancellationToken, _page));
 }
