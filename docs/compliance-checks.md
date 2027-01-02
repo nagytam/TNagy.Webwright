@@ -99,6 +99,48 @@ Set `Wcag22 = true` in `AccessibilityAuditOptions`:
 
 The checks are off by default, so existing reports do not change.
 
+## Subresource Integrity
+
+`Page.Security.SubresourceIntegrityAsync` checks the scripts and stylesheets in the DOM. Call it after the page has
+loaded, since scripts added later are not seen.
+
+| Rule | Checked when |
+| --- | --- |
+| `MissingIntegrity` | a third-party script or stylesheet has no `integrity` attribute |
+| `MalformedIntegrity` | `integrity` has no `sha256-`, `sha384-` or `sha512-` hash in base64 |
+| `IntegrityWithoutCrossorigin` | a third-party element has `integrity` but no `crossorigin`, so the browser blocks it |
+
+First-party files are not checked by default, because a site's own build often changes them. Set
+`SubresourceIntegrityOptions.IncludeFirstParty` to check them too.
+
+```csharp
+var report = await Page.Security.SubresourceIntegrityAsync();
+```
+
+`SubresourceIntegrityAudit.Evaluate` runs the same rules on elements you already have.
+
+## Browser storage
+
+`Page.Security.StorageAsync` checks `localStorage` and `sessionStorage` for the page's current origin, in the main frame.
+The report names the area, key and rule. It never includes the value.
+
+| Rule | Checked when |
+| --- | --- |
+| `SensitiveKeyName` | the key contains `password`, `passwd`, `secret`, `apikey`, `api_key` or `private_key` |
+| `EmailAddress` | a value contains an email address |
+| `PaymentCardNumber` | a value contains a 13 to 19 digit number that passes the Luhn check |
+| `JsonWebToken` | a value contains a JSON Web Token, which grants access to whoever holds it |
+| `LargeValue` | a value is over `MaxValueBytes` (100 KB by default) |
+
+```csharp
+var report = await Page.Security.StorageAsync(new StorageAuditOptions
+{
+    IgnoreKeys = ["analytics_*"],
+});
+```
+
+`StorageContentAudit.Evaluate` runs the same rules on entries you already have.
+
 ## Failure artifacts
 
 Set `Assertions.FailureArtifacts` to save files when an assertion fails. Each file is listed in
@@ -124,3 +166,6 @@ fails with its own message and the reason is listed in `Attachments`. Only page 
 - The WCAG checks test the DOM, not the rendered result in every state. They do not simulate keyboard focus, so
   `FocusNotObscured` checks what is covering each element after scrolling, not what happens on a real focus change.
 - `FailureArtifacts` writes the trace only while tracing is running, and the HAR from the requests kept by the page.
+- SRI checks only the elements in the DOM when the call is made. It does not check `preload` links or scripts added later.
+- The storage check reads the main frame's current origin. IndexedDB and cookies in other frames are not covered. Personal
+  data is found by pattern, so it can miss data in an unusual format and flag a number that only looks like a card.
