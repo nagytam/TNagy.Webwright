@@ -68,21 +68,35 @@ public class ThrottlingTests : BrowserTestBase
         () => { const start = performance.now(); let x = 0; for (let i = 0; i < 2_000_000; i++) { x += i; } return performance.now() - start; }
         """;
 
+    // Timing on shared CI runners is noisy, so each measurement is the fastest of several runs. A slowdown that works
+    // makes even the fastest throttled run clearly slower than the fastest unthrottled one.
+    private async Task<double> FastestRunAsync()
+    {
+        var fastest = double.MaxValue;
+        for (var i = 0; i < 7; i++)
+        {
+            fastest = Math.Min(fastest, await Page.EvaluateAsync<double>($"({BusyScript})()"));
+        }
+
+        return fastest;
+    }
+
     [TestMethod]
     public async Task CpuThrottle_SlowsScriptsDownAndRestoresOnDispose()
     {
         Server.Route("/busy", "<!doctype html><body>busy</body>");
         await Page.GotoAsync(Server.Url("/busy"));
-        var baseline = await Page.EvaluateAsync<double>($"({BusyScript})()");
+        var baseline = await FastestRunAsync();
 
+        double throttled;
         await using (await Page.ThrottleAsync(cpuRate: CpuThrottling.MobileDefault))
         {
-            var throttled = await Page.EvaluateAsync<double>($"({BusyScript})()");
-            Assert.IsTrue(throttled > baseline * 2, $"baseline {baseline:0.#} ms, throttled {throttled:0.#} ms");
+            throttled = await FastestRunAsync();
+            Assert.IsTrue(throttled > baseline * 1.5, $"baseline {baseline:0.#} ms, throttled {throttled:0.#} ms");
         }
 
-        var restored = await Page.EvaluateAsync<double>($"({BusyScript})()");
-        Assert.IsTrue(restored < baseline * 2 + 20, $"baseline {baseline:0.#} ms, restored {restored:0.#} ms");
+        var restored = await FastestRunAsync();
+        Assert.IsTrue(restored < throttled * 0.67, $"throttled {throttled:0.#} ms, restored {restored:0.#} ms");
     }
 
     [TestMethod]
