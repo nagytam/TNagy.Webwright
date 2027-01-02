@@ -19,7 +19,24 @@ public sealed record WebVitalsReport(
 {
     /// <summary>CSS-like description of the largest contentful element, such as "img#hero".</summary>
     public string? LcpElement { get; init; }
+
+    /// <summary>Main-thread tasks longer than 50 ms, in the order they ran.</summary>
+    public IReadOnlyList<LongTask> LongTasks { get; init; } = [];
+
+    /// <summary>The number of long tasks.</summary>
+    public int LongTaskCount => LongTasks.Count;
+
+    /// <summary>
+    /// Total blocking time: the part of each long task beyond 50 ms, counting only tasks that start after first
+    /// contentful paint (all tasks count when no paint was observed). It approximates the Lighthouse metric, which
+    /// ends at time to interactive; this one ends at the last long task seen.
+    /// </summary>
+    public double TotalBlockingTime =>
+        LongTasks.Where(task => Fcp is null || task.StartTime >= Fcp).Sum(task => Math.Max(0, task.Duration - 50));
 }
+
+/// <summary>A main-thread task that ran longer than 50 ms. Times are in milliseconds from navigation start.</summary>
+public sealed record LongTask(double StartTime, double Duration);
 
 /// <summary>A measurement that was over its budget, or that had a budget but was not observed (<see cref="Actual"/> is null).</summary>
 public sealed record BudgetViolation(string Metric, double Limit, double? Actual)
@@ -50,6 +67,12 @@ public sealed class PerformanceBudget
 
     public long? JsHeapBytes { get; init; }
 
+    /// <summary>The total blocking time, see <see cref="WebVitalsReport.TotalBlockingTime"/>.</summary>
+    public double? TotalBlockingTime { get; init; }
+
+    /// <summary>The number of main-thread tasks longer than 50 ms.</summary>
+    public int? LongTaskCount { get; init; }
+
     /// <summary>The thresholds web.dev rates as "good": LCP 2.5 s, CLS 0.1, INP 200 ms.</summary>
     public static PerformanceBudget CoreWebVitals { get; } = new() { Lcp = 2500, Cls = 0.1, Inp = 200 };
 
@@ -75,6 +98,8 @@ public sealed class PerformanceBudget
         Compare(nameof(TransferBytes), TransferBytes, report.TransferBytes);
         Compare(nameof(DomNodes), DomNodes, report.DomNodes);
         Compare(nameof(JsHeapBytes), JsHeapBytes, report.JsHeapBytes);
+        Compare(nameof(TotalBlockingTime), TotalBlockingTime, report.TotalBlockingTime);
+        Compare(nameof(LongTaskCount), LongTaskCount, report.LongTaskCount);
         return violations;
     }
 }
@@ -88,7 +113,7 @@ public sealed class WebVitals
     private const string Observer = """
 (() => {
   if (window.__webwrightVitals) return;
-  const data = { lcp: null, lcpElement: null, fcp: null, cls: 0, sessionValue: 0, sessionStart: 0, sessionEnd: 0, interactions: new Map(), firstInput: null };
+  const data = { lcp: null, lcpElement: null, fcp: null, cls: 0, sessionValue: 0, sessionStart: 0, sessionEnd: 0, interactions: new Map(), firstInput: null, longTasks: [] };
   const handlers = {
     'largest-contentful-paint': (e) => {
       data.lcp = e.startTime;
@@ -111,6 +136,7 @@ public sealed class WebVitals
       if (e.interactionId) data.interactions.set(e.interactionId, Math.max(e.duration, data.interactions.get(e.interactionId) || 0));
     },
     'first-input': (e) => { data.firstInput = e.duration; },
+    'longtask': (e) => { data.longTasks.push({ startTime: e.startTime, duration: e.duration }); },
   };
   const observers = [];
   for (const [type, handle] of Object.entries(handlers)) {
@@ -131,6 +157,7 @@ public sealed class WebVitals
       requestCount: resources.length + (navigation ? 1 : 0),
       transferBytes: resources.reduce((sum, r) => sum + r.transferSize, navigation ? navigation.transferSize : 0),
       domNodes: document.getElementsByTagName('*').length,
+      longTasks: data.longTasks,
     };
   };
 })()
@@ -181,6 +208,12 @@ public sealed class WebVitals
         double? Optional(string name) =>
             value.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
 
+        var longTasks = value.TryGetProperty("longTasks", out var tasks)
+            ? tasks.EnumerateArray()
+                .Select(task => new LongTask(task.GetProperty("startTime").GetDouble(), task.GetProperty("duration").GetDouble()))
+                .ToArray()
+            : Array.Empty<LongTask>();
+
         return new WebVitalsReport(
             Optional("lcp"),
             Optional("cls") ?? 0,
@@ -193,6 +226,7 @@ public sealed class WebVitals
             (long)heap.GetProperty("usedSize").GetDouble())
         {
             LcpElement = value.TryGetProperty("lcpElement", out var element) && element.ValueKind == JsonValueKind.String ? element.GetString() : null,
+            LongTasks = longTasks,
         };
     }
 }

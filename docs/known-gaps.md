@@ -77,3 +77,18 @@ been tried:
 - The values of the device presets, which were written from memory and not checked against the
   devices.
 
+
+### Audit limits
+
+- Total blocking time ends at the last long task seen, not at time to interactive, so it can be lower or higher than
+  Lighthouse's value for the same page.
+- The privacy audit reads cookies from the context's jar only when it is asked to, so a cookie set and removed between
+  two checks is not seen. It does not read local or session storage, and it sees requests from the page's own session
+  only, not from cross-origin iframes in another process.
+- The privacy audit treats a host as first-party when it equals the site's host or is a subdomain of it. It does not
+  know public suffixes, so `www.example.com` and `example.com` are different sites unless `SiteHost` says otherwise.
+- The keyboard audit detects a focus indicator by comparing computed styles before and after focus. A focus ring
+  that is drawn some other way, or a style that changes while the element is unfocused, can be misjudged. Tab order
+  does not cross into iframes. Elements that react to a click without an interactive role are not detected.
+- Security headers are checked on the response you pass in. Headers that a page sets with `<meta>` tags, or that a
+  later response sets, are not checked.

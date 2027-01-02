@@ -113,6 +113,17 @@ public sealed class SecurityMonitor
             cancellationToken);
     }
 
+    /// <summary>
+    /// Checks the security headers of a response, usually the one <see cref="Page.GotoAsync"/> returned. The headers
+    /// are read from the response, so this needs no <see cref="StartAsync"/>.
+    /// </summary>
+    public async Task<SecurityHeaderReport> CheckHeadersAsync(Response response, SecurityHeaderOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        var headers = await response.AllHeadersAsync(cancellationToken).ConfigureAwait(false);
+        return SecurityHeaderAudit.Evaluate(response.Url, headers, options);
+    }
+
     private void OnEvent(string method, JsonElement parameters)
     {
         if (method == "Network.responseReceived")

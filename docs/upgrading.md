@@ -123,3 +123,14 @@ Other changes:
 - Contexts accept downloads by default (`AcceptDownloads`), into a temporary directory that is
   deleted when the context closes.
 
+
+## New audit checks
+
+These additions do not change existing behaviour. Each one is opt-in, or reports only through a new member:
+
+- `WebVitalsReport` has `LongTasks`, `LongTaskCount` and `TotalBlockingTime`. `PerformanceBudget` has matching limits.
+- `Page.Privacy` (`PrivacyAudit`) checks consent flows for cookies and third-party requests.
+- `Page.Security.CheckHeadersAsync` and `SecurityHeaderAudit` check response headers.
+- `AccessibilityAuditOptions.Keyboard` adds the keyboard checks. It is off by default because it moves focus.
+- `AccessibilityRule` has five new members at the end: `PositiveTabIndex`, `InteractiveNotFocusable`,
+  `NotKeyboardReachable`, `KeyboardTrap` and `NoFocusIndicator`. A `switch` over the enum needs a case for each.
