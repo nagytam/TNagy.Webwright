@@ -134,6 +134,60 @@ public sealed class SecurityMonitor
     }
 
     /// <summary>
+    /// Checks the scripts and stylesheets on the page as the DOM holds them now: third-party files need an integrity hash,
+    /// the hash must be valid, and an element with integrity needs a crossorigin attribute. Call it after the page has
+    /// loaded; scripts added later are not seen. See <see cref="SubresourceIntegrityAudit"/>.
+    /// </summary>
+    public async Task<SubresourceIntegrityReport> SubresourceIntegrityAsync(SubresourceIntegrityOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        options ??= new SubresourceIntegrityOptions();
+        var elements = await _page.EvaluateAsync<List<SubresourceElement>>(
+            """
+            (() => [...document.querySelectorAll('script[src], link[rel~="stylesheet"][href]')]
+              .map(el => ({
+                element: el.tagName.toLowerCase(),
+                url: el.tagName === 'SCRIPT' ? el.src : el.href,
+                integrity: el.getAttribute('integrity'),
+                crossOrigin: el.getAttribute('crossorigin'),
+              }))
+              .filter(e => e.url))()
+            """,
+            cancellationToken).ConfigureAwait(false);
+        var siteHost = options.SiteHost ?? HostOf(_page.Url)
+            ?? throw new WebwrightException("The page has no host to compare against; set SubresourceIntegrityOptions.SiteHost.");
+        return SubresourceIntegrityAudit.Evaluate(elements ?? [], siteHost, options.IncludeFirstParty);
+    }
+
+    /// <summary>
+    /// Checks what the page keeps in localStorage and sessionStorage for its current origin, in the main frame. See
+    /// <see cref="StorageContentAudit"/>. The report names keys and rules but never includes the values.
+    /// </summary>
+    public async Task<StorageAuditReport> StorageAsync(StorageAuditOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        var entries = await _page.EvaluateAsync<List<StorageAreaItem>>(
+            """
+            (() => {
+              const out = [];
+              for (const [area, name] of [['local', 'localStorage'], ['session', 'sessionStorage']]) {
+                let store;
+                try { store = window[name]; } catch (e) { continue; }
+                if (!store) continue;
+                for (let i = 0; i < store.length; i++) {
+                  const key = store.key(i);
+                  out.push({ area, key, value: store.getItem(key) ?? '' });
+                }
+              }
+              return out;
+            })()
+            """,
+            cancellationToken).ConfigureAwait(false);
+        return StorageContentAudit.Evaluate(entries ?? [], options);
+    }
+
+    private static string? HostOf(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri.Host : null;
+
+    /// <summary>
     /// Checks the security headers of a response, usually the one <see cref="Page.GotoAsync"/> returned. The headers
     /// are read from the response, so this needs no <see cref="StartAsync"/>.
     /// </summary>
