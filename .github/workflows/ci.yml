@@ -58,7 +58,21 @@ jobs:
           sudo chown root:root /opt/microsoft/msedge/msedge-sandbox
           sudo chmod 4755 /opt/microsoft/msedge/msedge-sandbox
       - run: dotnet build TNagy.Webwright.slnx --configuration Release
-      - run: dotnet test tests/TNagy.Webwright.Tests/TNagy.Webwright.Tests.csproj --configuration Release --no-build --logger trx --results-directory TestResults
+      # Chrome downloads are kept in this cache, so a run only downloads when no Chrome is installed and the cache is empty.
+      # The key changes every ISO week, which replaces the download with a newer Chrome at most weekly.
+      - name: Compute the Chrome cache week
+        id: chrome-week
+        shell: bash
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      - name: Restore the Chrome download cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/webwright-cache
+          key: chrome-${{ runner.os }}-${{ runner.arch }}-${{ steps.chrome-week.outputs.week }}
+      - name: Run the tests
+        env:
+          WEBWRIGHT_CACHE: ${{ runner.temp }}/webwright-cache
+        run: dotnet test tests/TNagy.Webwright.Tests/TNagy.Webwright.Tests.csproj --configuration Release --no-build --logger trx --results-directory TestResults
       - run: dotnet pack src/TNagy.Webwright.MSTest/TNagy.Webwright.MSTest.csproj --configuration Release
         if: matrix.os == 'ubuntu-latest'
       - uses: actions/upload-artifact@v7

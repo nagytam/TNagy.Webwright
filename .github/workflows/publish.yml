@@ -56,7 +56,20 @@ jobs:
           sudo chown root:root /opt/microsoft/msedge/msedge-sandbox
           sudo chmod 4755 /opt/microsoft/msedge/msedge-sandbox
       - run: dotnet build TNagy.Webwright.slnx --configuration Release
-      - run: dotnet test tests/TNagy.Webwright.Tests/TNagy.Webwright.Tests.csproj --configuration Release --no-build
+      # Same cache as ci.yml (same key), so a Chrome downloaded by either workflow is reused by both.
+      - name: Compute the Chrome cache week
+        id: chrome-week
+        shell: bash
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      - name: Restore the Chrome download cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/webwright-cache
+          key: chrome-${{ runner.os }}-${{ runner.arch }}-${{ steps.chrome-week.outputs.week }}
+      - name: Run the tests
+        env:
+          WEBWRIGHT_CACHE: ${{ runner.temp }}/webwright-cache
+        run: dotnet test tests/TNagy.Webwright.Tests/TNagy.Webwright.Tests.csproj --configuration Release --no-build
 
   pack:
     needs: [pick-runner, test]
