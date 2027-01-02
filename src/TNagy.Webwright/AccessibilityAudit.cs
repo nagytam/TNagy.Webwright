@@ -28,6 +28,21 @@ public enum AccessibilityRule
 
     /// <summary>A focusable element inside <c>aria-hidden="true"</c>.</summary>
     AriaHiddenFocusable,
+
+    /// <summary>A positive <c>tabindex</c>, which moves the element out of source order in the Tab sequence.</summary>
+    PositiveTabIndex,
+
+    /// <summary>An element with an interactive ARIA role, such as <c>role="button"</c>, that keyboard users cannot focus.</summary>
+    InteractiveNotFocusable,
+
+    /// <summary>A focusable element that pressing Tab did not reach, so keyboard users cannot get to it.</summary>
+    NotKeyboardReachable,
+
+    /// <summary>Pressing Tab does not move focus away from an element, so keyboard users are stuck on it.</summary>
+    KeyboardTrap,
+
+    /// <summary>An element that takes keyboard focus shows no visible focus indicator.</summary>
+    NoFocusIndicator,
 }
 
 /// <summary>One accessibility problem and the element it was found on.</summary>
@@ -44,6 +59,12 @@ public sealed class AccessibilityAuditOptions
 
     /// <summary>Use the stricter WCAG AAA contrast ratios (7:1, large text 4.5:1) instead of AA (4.5:1, large text 3:1).</summary>
     public bool Enhanced { get; init; }
+
+    /// <summary>
+    /// Checks keyboard operation: tab order, reachability, traps and focus indicators. This presses Tab through the
+    /// page and moves focus, so it is off by default and is best run as the last check on a page.
+    /// </summary>
+    public bool Keyboard { get; init; }
 }
 
 /// <summary>The result of <see cref="AccessibilityInspector.AuditAsync"/>.</summary>
@@ -86,6 +107,11 @@ public sealed partial class AccessibilityInspector
         if (options.Names)
         {
             await AddMissingNamesAsync(violations, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (options.Keyboard)
+        {
+            violations.AddRange(await KeyboardViolationsAsync(cancellationToken).ConfigureAwait(false));
         }
 
         return new AccessibilityAuditReport(violations);

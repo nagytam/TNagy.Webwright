@@ -36,7 +36,7 @@ static Task SignInAsync(ILocatorScope form, string email) => form.GetByLabel("Em
 | Emulation and time | `EmulateMediaAsync`, `SetViewportSizeAsync`, `SetCpuThrottlingRateAsync`, `BrowserContext.Clock` |
 | Devices | `Page.Devices` (geolocation, orientation, sensors, Bluetooth adapter), `Page.AddVirtualAuthenticatorAsync` (WebAuthn) |
 | PWA and web platform | `Page.ServiceWorkers` (push and sync events too), `GetManifestAsync`, `GetInstallabilityErrorsAsync`, `FedCm`, `WebAudio`, `Animations`, `Locator.AutofillAsync` |
-| Audits | `Page.Accessibility` (`SnapshotAsync`, `AuditAsync`), `Locator.AriaSnapshotAsync`, `WebVitals`, `PerformanceBudget`, `Security` (certificates, CSP, mixed content, cookies), `Css`, `DomBreakpoints` |
+| Audits | `Page.Accessibility` (`SnapshotAsync`, `AuditAsync`, with keyboard checks), `Locator.AriaSnapshotAsync`, `WebVitals` (long tasks, blocking time), `PerformanceBudget`, `Security` (certificates, CSP, mixed content, cookies, `CheckHeadersAsync`), `Privacy` (consent and cookies), `Css`, `DomBreakpoints` |
 | Profiling | `Page.Tracing` (raw Chrome trace), `CpuProfiler`, `HeapProfiler` (snapshots, leak detection), `Coverage`, `GetPerformanceMetricsAsync` |
 | Authoring | `BrowserContext.Tracing` (HTML trace viewer), `StartRecordingAsync` (writes C#), `Page.PickLocatorAsync`, `Locator.SuggestAsync` |
 | Raw protocol | `BrowserContext.NewCDPSessionAsync`, `Browser.NewBrowserCDPSessionAsync` |
@@ -95,3 +95,53 @@ The package `TNagy.Blazor.BrowserAI` was considered and not referenced: it is a 
 component library, and its model code is JavaScript calling the same browser API. Calling
 the API from C# avoids pulling in an ASP.NET dependency.
 
+
+
+## Compliance and quality audits
+
+`Page.WebVitals.ReadAsync` reports long tasks as well as the Core Web Vitals. `LongTasks` lists each main-thread task
+over 50 ms, and `TotalBlockingTime` adds up the part of each one beyond 50 ms, counting only tasks that start after
+first paint. `PerformanceBudget` accepts `TotalBlockingTime` and `LongTaskCount` limits.
+
+```csharp
+await page.WebVitals.StartAsync();
+await page.GotoAsync("https://shop.example");
+var vitals = await page.WebVitals.ReadAsync();
+var violations = new PerformanceBudget { TotalBlockingTime = 200, LongTaskCount = 5 }.Check(vitals);
+```
+
+`Page.Privacy` checks a consent flow against the GDPR and ePrivacy cookie rules. Start it before navigating, record
+what the visitor chose, then read the report. A cookie that is not listed in `EssentialCookies` counts as
+non-essential, and a host that is not the site's own counts as a third party unless it is in `AllowedThirdParties`.
+
+```csharp
+await page.Privacy.StartAsync(new PrivacyAuditOptions
+{
+    EssentialCookies = ["session", "csrf*"],
+    AllowedThirdParties = ["fonts.example"],
+});
+await page.GotoAsync("https://shop.example");
+// Nothing non-essential may be set or contacted before this call.
+await page.Privacy.ConsentGivenAsync(ConsentChoice.Rejected);
+await page.Locator("#reject-all").ClickAsync();
+var report = await page.Privacy.ReportAsync();
+Assert.IsTrue(report.Passed, report.ToString());
+```
+
+After `ConsentChoice.Rejected`, non-essential cookies and third-party requests are violations too. After
+`Accepted`, they are allowed.
+
+`Page.Security.CheckHeadersAsync(response)` checks the headers of a response, usually the one `GotoAsync` returned:
+Strict-Transport-Security (HTTPS only, with a minimum `max-age`), Content-Security-Policy (no `unsafe-inline` or
+`unsafe-eval` without a nonce or hash), X-Content-Type-Options, clickjacking protection (X-Frame-Options or
+`frame-ancestors`), Referrer-Policy, and information disclosure. Permissions-Policy and Cross-Origin-Opener-Policy
+are checked only when `SecurityHeaderOptions` asks for them. `SecurityHeaderAudit.Evaluate` runs the same checks on
+headers you already have.
+
+`AccessibilityAuditOptions.Keyboard` presses Tab through the page and reports focusable elements that Tab never
+reaches, keyboard traps, focus that does not change the element's appearance, positive `tabindex` values, and
+elements with an interactive role that cannot be focused. It moves focus, so run it last on a page.
+
+```csharp
+var report = await page.Accessibility.AuditAsync(new AccessibilityAuditOptions { Keyboard = true });
+```
