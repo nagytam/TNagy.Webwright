@@ -76,6 +76,7 @@ Start with the [Quick start](#quick-start) above, then use the guides in [`docs/
 | Which browser is used, Chrome downloads and their cache, persistent and connected browsers | [Browsers](https://github.com/nagytam/TNagy.Webwright/blob/main/docs/browsers.md) |
 | Entry points, page objects, routing, locator handlers, WebSocket mocks, built-in AI | [Using the API](https://github.com/nagytam/TNagy.Webwright/blob/main/docs/api.md) |
 | Waiting, timeouts, failures inside callbacks, page error assertions | [Waiting, errors and assertions](https://github.com/nagytam/TNagy.Webwright/blob/main/docs/waiting-and-errors.md) |
+| Broken resources, budgets, throttling, cookie attributes, CSP, TLS expiry, WCAG 2.2, failure artifacts | [Correctness, performance and compliance checks](https://github.com/nagytam/TNagy.Webwright/blob/main/docs/compliance-checks.md) |
 | Base classes for MSTest | [MSTest helpers](https://github.com/nagytam/TNagy.Webwright/blob/main/docs/mstest.md) |
 | Environment variables | [Configuration](https://github.com/nagytam/TNagy.Webwright/blob/main/docs/configuration.md) |
 | Moving code from Microsoft.Playwright | [Migrating from Playwright for .NET](https://github.com/nagytam/TNagy.Webwright/blob/main/docs/migrating-from-playwright.md) |

@@ -43,6 +43,12 @@ public enum AccessibilityRule
 
     /// <summary>An element that takes keyboard focus shows no visible focus indicator.</summary>
     NoFocusIndicator,
+
+    /// <summary>A target is smaller than 24 by 24 CSS pixels and another target sits inside its 24 pixel circle (WCAG 2.2 2.5.8).</summary>
+    TargetSize,
+
+    /// <summary>A focusable element is entirely covered by another element when it is scrolled into view (WCAG 2.2 2.4.11).</summary>
+    FocusNotObscured,
 }
 
 /// <summary>One accessibility problem and the element it was found on.</summary>
@@ -65,6 +71,13 @@ public sealed class AccessibilityAuditOptions
     /// page and moves focus, so it is off by default and is best run as the last check on a page.
     /// </summary>
     public bool Keyboard { get; init; }
+
+    /// <summary>
+    /// Checks the WCAG 2.2 criteria that can be tested from the DOM: target size (2.5.8) and focus not obscured by
+    /// sticky or fixed content (2.4.11). It scrolls the page to check each element and then restores the scroll
+    /// position. Off by default, so existing reports do not change.
+    /// </summary>
+    public bool Wcag22 { get; init; }
 }
 
 /// <summary>The result of <see cref="AccessibilityInspector.AuditAsync"/>.</summary>
@@ -112,6 +125,11 @@ public sealed partial class AccessibilityInspector
         if (options.Keyboard)
         {
             violations.AddRange(await KeyboardViolationsAsync(cancellationToken).ConfigureAwait(false));
+        }
+
+        if (options.Wcag22)
+        {
+            violations.AddRange(await Wcag22ViolationsAsync(cancellationToken).ConfigureAwait(false));
         }
 
         return new AccessibilityAuditReport(violations);

@@ -62,6 +62,16 @@ public sealed class SecurityMonitor
         }
     }
 
+    /// <summary>
+    /// The Content-Security-Policy violations reported since <see cref="StartAsync"/>: one per blocked resource or
+    /// inline script, with the violated directive in <see cref="SecurityIssue.Detail"/>.
+    /// </summary>
+    public IReadOnlyList<SecurityIssue> CspViolations =>
+        Issues.Where(i => i.Kind == SecurityIssueKind.ContentSecurityPolicy).ToArray();
+
+    /// <summary>True after <see cref="StartAsync"/> has run. Violations and certificates are only recorded from then on.</summary>
+    public bool IsStarted => _started;
+
     /// <summary>The certificate of every HTTPS response received since <see cref="StartAsync"/>.</summary>
     public IReadOnlyList<CertificateInfo> Certificates
     {
@@ -111,6 +121,16 @@ public sealed class SecurityMonitor
             timeout ?? _page.DefaultTimeout,
             "waiting for a security issue",
             cancellationToken);
+    }
+
+    /// <summary>
+    /// Checks the attributes (Secure, HttpOnly, SameSite and lifetime) of the cookies of the page's browser context, for
+    /// the page's URL. See <see cref="CookieAttributeAudit"/>.
+    /// </summary>
+    public async Task<CookieAuditReport> CookieAttributesAsync(CookieAuditOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        var cookies = await _page.Context.CookiesAsync(cancellationToken).ConfigureAwait(false);
+        return CookieAttributeAudit.Evaluate(cookies, _page.Url, options);
     }
 
     /// <summary>
